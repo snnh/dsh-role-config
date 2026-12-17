@@ -172,6 +172,44 @@ describe('role-config delegation planning', () => {
       .rejects.toThrow(/not both/)
   })
 
+  it('walks the configured fallback role after a direct route and carries effort from the pool', async () => {
+    const settings = plainSettings({
+      pool: [
+        { provider: 'a', model: 'one', description: 'primary', reasoningEffort: 'high' },
+        { provider: 'a', model: 'two', description: 'backup' },
+      ],
+      roles: [
+        { id: 'fallback', label: 'Fallback', chain: [{ provider: 'a', model: 'two' }] },
+      ],
+      routing: { fallback: true, fallbackRole: 'fallback', aiEnabled: false, aiTimeoutMs: 8000 },
+    })
+    const plan = await plannerFor(settings).plan({ prompt: 'x', provider: 'a', model: 'one' }, SIGNAL)
+    expect(plan.route).toEqual({ provider: 'a', model: 'one', reasoningEffort: 'high' })
+    expect(plan.chain).toEqual([
+      { provider: 'a', model: 'one', reasoningEffort: 'high' },
+      { provider: 'a', model: 'two' },
+    ])
+    const disabled = plainSettings({
+      pool: settings.pool,
+      roles: settings.roles,
+      routing: { fallback: false, fallbackRole: 'fallback', aiEnabled: false, aiTimeoutMs: 8000 },
+    })
+    expect((await plannerFor(disabled).plan({ prompt: 'x', provider: 'a', model: 'one' }, SIGNAL)).chain)
+      .toEqual([{ provider: 'a', model: 'one', reasoningEffort: 'high' }])
+  })
+
+  it('accepts a direct reasoning_effort override and rejects it on a role request', async () => {
+    const settings = plainSettings({
+      pool: POOL,
+      roles: [{ id: 'fast', label: 'Fast', chain: [{ provider: 'a', model: 'text-only' }] }],
+    })
+    const planner = plannerFor(settings)
+    const plan = await planner.plan({ prompt: 'x', provider: 'a', model: 'vision', reasoningEffort: 'low' }, SIGNAL)
+    expect(plan.route).toEqual({ provider: 'a', model: 'vision', reasoningEffort: 'low' })
+    await expect(planner.plan({ prompt: 'x', role: 'fast', reasoningEffort: 'low' }, SIGNAL))
+      .rejects.toThrow(/`reasoning_effort` requires `provider` and `model`/)
+  })
+
   it('uses the configured default role when the model names nothing', async () => {
     const settings = plainSettings({
       pool: POOL,
@@ -179,6 +217,7 @@ describe('role-config delegation planning', () => {
         compact: { kind: 'off' },
         sessionTitle: { kind: 'off' },
         delegateDefault: { kind: 'role', role: 'fast' },
+        fast: { kind: 'off' },
       },
       roles: [
         { id: 'fast', label: 'Fast', chain: [{ provider: 'a', model: 'text-only' }] },

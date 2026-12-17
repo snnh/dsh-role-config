@@ -11,7 +11,8 @@
  */
 
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
-import type { ModelProviderGroup } from '@deepseek-ai/dsh-api-remotes/client'
+import type {} from '@deepseek-ai/dsh-api-remotes/client'
+import type { ModelCatalog, ModelProviderGroup } from '@deepseek-ai/dsh-api-settings-controller/types'
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SettingsFormScope, SettingsFormShell } from '@deepseek-ai/dsh-client-ui-primitives'
 import type {
@@ -31,6 +32,12 @@ import type { RoleConfigProblem } from '../settings.ts'
 
 /** Settings namespace this page edits (the Loader row id). */
 export const ROLE_CONFIG_NS = 'role-config'
+
+/** This package's npm name; the `plugins.row.config` key is derived from it. */
+export const PACKAGE_NAME = '@snnh/dsh-role-config'
+
+/** `plugins.row.config` key: `<package name>#<row id>`. */
+export const ROW_CONFIG_KEY = `${PACKAGE_NAME}#${ROLE_CONFIG_NS}`
 
 /** One catalog row joined with the pool. */
 export interface CatalogRow {
@@ -95,10 +102,15 @@ export interface RoleConfigPageFace {
 const EMPTY: RoleConfigSettings = {
   pool: [],
   roles: [],
-  bindings: { compact: { kind: 'off' }, sessionTitle: { kind: 'off' }, delegateDefault: { kind: 'off' } },
+  bindings: {
+    compact: { kind: 'off' },
+    sessionTitle: { kind: 'off' },
+    delegateDefault: { kind: 'off' },
+    fast: { kind: 'off' },
+  },
   exposure: { listTool: true, sessionStart: false, delegateTool: true },
   routing: { fallback: true, aiEnabled: false, aiTimeoutMs: 8000 },
-  delegate: { provider: 'spawn', toolName: 'subagent', enableRunInBackground: true },
+  delegate: { provider: 'spawn', toolName: 'subagent' },
 }
 
 /** Structural equality good enough for a settings document (plain JSON). */
@@ -133,7 +145,7 @@ export class RoleConfigPageController {
 
   /**
    * @param scope - the bound `role-config` settings form.
-   * @param ctx - the page plugin's context, whose `remote.session` namespace
+   * @param ctx - the page plugin's context, whose `remote.models` namespace
    * answers the Host model catalog.
    */
   constructor(
@@ -184,14 +196,16 @@ export class RoleConfigPageController {
     this.catalogStatus = 'loading'
     this.publish()
     try {
-      const response = await this.ctx.remote.session.modelCatalog()
+      const response = await this.ctx.remote.models.catalog()
       if (this.disposed || generation !== this.catalogGeneration) return
       if (!response.ok) throw new Error(`${response.error.code}: ${response.error.message}`)
-      // A payload without a group list is an empty catalog, never a poisoned
-      // one: a later projection reads these fields while rendering.
-      const groups = response.value.groups ?? []
+      // A payload without a group or failure list is an empty catalog, never a
+      // poisoned one: a later projection reads these fields while rendering.
+      const catalog: ModelCatalog | undefined = response.value
+      const groups = catalog?.groups ?? []
+      const failures = catalog?.failures ?? []
       this.catalogGroups = groups
-      this.catalogPartial = groups.some(group => (group as { error?: unknown }).error !== undefined)
+      this.catalogPartial = failures.length > 0
       this.catalogStatus = 'ready'
     } catch {
       if (this.disposed || generation !== this.catalogGeneration) return

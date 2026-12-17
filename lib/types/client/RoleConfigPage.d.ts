@@ -8,10 +8,10 @@
  *
  * @module dsh-role-config/client/RoleConfigPage
  */
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots';
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client';
 import type { RoleConfigPageFace } from './controller.ts';
 /** Props the Plugins page injects into this page. */
-export type RoleConfigPageProps = PropsRuntime<'plugins.item'> & PropsLocale<'settings.role-config'> & InjectFace<RoleConfigPageFace>;
+export type RoleConfigPageProps = PropsRuntime<'plugins.row.config'> & PropsLocale<'settings.role-config'> & InjectFace<RoleConfigPageFace>;
 /**
  * Render the Role Config settings form.
  * @param props - locale copy, the page snapshot, and its actions.

@@ -3,18 +3,19 @@
 /** Dictionary key set this page owns. */
 export type RoleConfigKey =
   | 'title' | 'description'
-  | 'poolTitle' | 'poolHint' | 'poolEmpty' | 'poolAdd' | 'poolRemove' | 'poolUnavailable' | 'poolRetry'
-  | 'poolDescription' | 'poolLabel' | 'poolCapabilities' | 'poolCapabilitiesHint'
+  | 'poolTitle' | 'poolHint' | 'poolEmpty' | 'poolAdd' | 'poolRemove' | 'poolUnavailable' | 'poolRetry' | 'poolPartial'
+  | 'poolDescription' | 'poolLabel' | 'poolReasoningEffort' | 'poolCapabilities' | 'poolCapabilitiesHint'
   | 'rolesTitle' | 'rolesHint'
   | 'roleId' | 'roleLabel' | 'roleDescription' | 'roleAdd' | 'roleRemove' | 'chainTitle' | 'chainAdd'
   | 'chainEmpty' | 'memberUp' | 'memberDown' | 'memberRemove'
   | 'rulesTitle' | 'rulesHint' | 'ruleAdd' | 'ruleRemove' | 'ruleKeywords' | 'ruleRegex'
   | 'ruleModalities' | 'ruleContext' | 'ruleTags' | 'ruleUse'
   | 'switchesTitle' | 'switchesList' | 'switchesSessionStart' | 'switchesDelegate' | 'switchesFallback'
+  | 'switchesFallbackRole' | 'switchesFallbackRoleHint' | 'switchesFallbackRoleNone'
   | 'switchesRestoreOfficial' | 'switchesRestoreHint'
   | 'switchesAi' | 'switchesAiProvider' | 'switchesAiModel' | 'switchesAiTimeout'
   | 'delegateProvider' | 'delegateToolName'
-  | 'bindingCompact' | 'bindingSessionTitle' | 'bindingDelegateDefault' | 'bindingOff'
+  | 'bindingCompact' | 'bindingSessionTitle' | 'bindingDelegateDefault' | 'bindingFast' | 'bindingOff'
   | 'save' | 'discard' | 'saving' | 'unavailable' | 'notWritable' | 'conflict' | 'problemTitle'
 
 /** English copy. */
@@ -28,8 +29,10 @@ export const en: Record<RoleConfigKey, string> = {
   poolRemove: 'Remove',
   poolUnavailable: 'not advertised by any adapter right now',
   poolRetry: 'Reload the model list',
+  poolPartial: 'Some providers did not return a model list; the picker shows the providers that answered.',
   poolDescription: 'Description (what it is good at)',
   poolLabel: 'Display name (optional)',
+  poolReasoningEffort: 'Reasoning effort (optional)',
   poolCapabilities: 'Capability tags (optional)',
   poolCapabilitiesHint: 'Comma-separated, used by rules only where an adapter discloses nothing.',
   rolesTitle: 'Role presets',
@@ -64,6 +67,9 @@ export const en: Record<RoleConfigKey, string> = {
     + 'shadowed, and an official subagent row that was disabled to free that name is re-enabled. New sessions see the '
     + 'official tool again.',
   switchesFallback: 'Walk the role chain after a terminal failure',
+  switchesFallbackRole: 'Fallback role',
+  switchesFallbackRoleHint: 'Role whose chain is the fallback order for main sessions and direct pool routes.',
+  switchesFallbackRoleNone: 'Disabled',
   switchesAi: 'Ask a router model when no rule matched',
   switchesAiProvider: 'Router provider',
   switchesAiModel: 'Router model',
@@ -71,6 +77,7 @@ export const en: Record<RoleConfigKey, string> = {
   bindingCompact: 'Context compaction',
   bindingSessionTitle: 'Session titles',
   bindingDelegateDefault: 'Default role for a delegation with no role',
+  bindingFast: 'Fast role',
   bindingOff: 'Harness default',
   delegateProvider: 'Subagent provider',
   delegateToolName: 'Delegation tool name',
@@ -94,8 +101,10 @@ export const zh: Record<RoleConfigKey, string> = {
   poolRemove: '移除',
   poolUnavailable: '当前没有任何适配器提供该路由',
   poolRetry: '重新加载模型列表',
+  poolPartial: '部分 provider 未返回模型列表；选择器只显示已响应的 provider。',
   poolDescription: '描述（擅长什么）',
   poolLabel: '显示名（可选）',
+  poolReasoningEffort: '推理强度（可选）',
   poolCapabilities: '能力标签（可选）',
   poolCapabilitiesHint: '逗号分隔；只在适配器没有声明时供规则使用。',
   rolesTitle: '角色预设',
@@ -128,6 +137,9 @@ export const zh: Record<RoleConfigKey, string> = {
   switchesRestoreOfficial: '恢复官方委派工具',
   switchesRestoreHint: '立即停止接管并保存：本插件不再注册它遮蔽的工具名，为使该名字让位而被停用的官方 subagent 行会被重新启用；新会话重新看到官方工具。',
   switchesFallback: '终局失败后沿角色链回退',
+  switchesFallbackRole: '回退角色',
+  switchesFallbackRoleHint: '该角色的链作为主会话和直接指定模型池路由的回退顺序。',
+  switchesFallbackRoleNone: '不启用',
   switchesAi: '没有规则命中时询问路由模型',
   switchesAiProvider: '路由 provider',
   switchesAiModel: '路由模型',
@@ -135,6 +147,7 @@ export const zh: Record<RoleConfigKey, string> = {
   bindingCompact: '上下文压缩',
   bindingSessionTitle: '会话标题',
   bindingDelegateDefault: '未指定角色时的默认角色',
+  bindingFast: '快速角色',
   bindingOff: '按 dsh 默认',
   delegateProvider: '子代理 provider',
   delegateToolName: '委派工具名',

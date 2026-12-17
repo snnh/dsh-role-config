@@ -16,10 +16,11 @@ export function plainSettings(over: Partial<RoleConfigSettings> = {}): RoleConfi
       compact: { kind: 'off' },
       sessionTitle: { kind: 'off' },
       delegateDefault: { kind: 'off' },
+      fast: { kind: 'off' },
     },
     exposure: { listTool: true, sessionStart: false, delegateTool: true },
     routing: { fallback: true, aiEnabled: false, aiTimeoutMs: 8000 },
-    delegate: { provider: 'spawn', toolName: 'subagent', enableRunInBackground: true },
+    delegate: { provider: 'spawn', toolName: 'subagent' },
   }
   return {
     ...base,

@@ -1,12 +1,13 @@
 # The dsh-role-config bundle patch: one row holding the role presets, the
 # model pool, the routing rules, and the delegation tool wiring. The Plugins
-# page edits this row's volatile fields under the id below.
+# page edits this row's volatile fields under the id below; the row's own
+# configuration page is keyed by "@snnh/dsh-role-config#role-config".
 #
-# The row also speaks for the official delegation tool: while this plugin is
-# enabled it registers a same-named `subagent` tool that routes roles. That
-# shadow needs the official `tool-subagent` row to keep
-# `modelSelectionSettings: false`; the plugin logs a diagnostic when the
-# official tool is registered per agent instead (see README).
+# While exposure.delegateTool is on, the Host plugin registers the routed
+# delegation tool in each agent's own scope, shadowing an official tool of the
+# same name registered in an outer scope. Turning the takeover off removes
+# that per-agent registration and repairs a nested official row the takeover
+# disabled, so new sessions see the official tool again.
 - insert:
     - id: role-config
-      name: @snnh/dsh-role-config
+      name: '@snnh/dsh-role-config'

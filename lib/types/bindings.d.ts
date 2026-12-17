@@ -2,11 +2,16 @@
  * Function bindings: a harness feature that generates with its own model can
  * follow one of the operator's roles instead of the session's route.
  *
- * The harness exposes no seam for this, so the binding writes the feature's
- * own configuration pair (for example `compaction-basic`'s
+ * The harness exposes no model-role service yet, so the binding writes the
+ * feature's own configuration pair (for example `compaction-basic`'s
  * `summarizationProvider` / `summarizationModel`) and keeps it equal to the
  * role's first currently servable member. Turning a binding off clears the
- * pair, which restores the feature's own default: follow the session.
+ * pair, which restores the feature's own default: follow the session. When the
+ * unified fast role is configured, an explicit off target follows it.
+ *
+ * Rows can live at the profile root or nested inside an editable preset row;
+ * both are rewritten through the configuration editor so validation and
+ * reconciliation stay with the Loader.
  *
  * @module @snnh/dsh-role-config/bindings
  */
@@ -34,6 +39,16 @@ export interface BindableRow {
     readonly id: string;
     /** Feature this row belongs to. */
     readonly feature: BindableFeature;
+    /**
+     * Derive the row config after pointing this target at one route, or
+     * clearing the pair when the route is undefined. Returns `current` when the
+     * desired values already hold.
+     * @param current - current raw config the editor supplied.
+     * @param provider - desired provider, or undefined to clear the pair.
+     * @param model - desired model, or undefined to clear the pair.
+     * @returns the next raw config, unchanged when already aligned.
+     */
+    apply(current: Record<string, unknown>, provider: string | undefined, model: string | undefined): Record<string, unknown>;
 }
 /**
  * The config editor face this module needs (a subset of `ctx.configEditor`).
@@ -58,14 +73,29 @@ export interface BindingEditor {
  * exactly what `edit()` accepts. A row outside it — a disabled one, or one a
  * group mounts beneath itself — is activated but uneditable, and offering it
  * would fail every reconcile with "no longer available" instead of leaving the
- * feature on its own default. An inactive row is skipped for the same reason.
+ * feature on its own default. The scan also descends into editable preset rows
+ * so the shipped Web profile's nested compaction and title rows can be bound.
  *
  * @param ctx - the plugin's Host context (the Loader is read when present).
  * @param feature - the feature to look for.
  * @param editor - the config editor, when one is mounted.
- * @returns one row per editable module, outermost first.
+ * @returns one row per editable target, outermost first.
  */
 export declare function findBindableRows(ctx: Context, feature: BindableFeature, editor?: BindingEditor): BindableRow[];
+/**
+ * The target a function binding actually follows: its explicit role, else the
+ * unified fast role when one is configured, else off.
+ * @param settings - current settings snapshot.
+ * @param key - function binding key.
+ * @returns the effective binding target.
+ */
+export declare function effectiveBindingTarget(settings: RoleConfigSettings, key: 'compact' | 'sessionTitle'): BindingTarget;
+/**
+ * The unified fast role, when one is configured explicitly or named `fast`.
+ * @param settings - current settings snapshot.
+ * @returns the fast role target, or undefined.
+ */
+export declare function fastBindingTarget(settings: RoleConfigSettings): BindingTarget | undefined;
 /**
  * Resolve the route a binding should write, preferring a member an adapter
  * currently serves.
@@ -76,6 +106,16 @@ export declare function findBindableRows(ctx: Context, feature: BindableFeature,
  * is missing or empty, or nothing can be written.
  */
 export declare function resolveBindingRoute(settings: RoleConfigSettings, capabilities: CapabilityDirectory, target: BindingTarget): RouteMember | undefined;
+/**
+ * Resolve the unified fast role with the live model route.
+ * @param settings - current settings snapshot.
+ * @param capabilities - cached availability of pool routes.
+ * @returns the role id and its resolved route, or undefined when unconfigured.
+ */
+export declare function resolveFastRoute(settings: RoleConfigSettings, capabilities: CapabilityDirectory): {
+    role: string;
+    route: RouteMember;
+} | undefined;
 /**
  * Bring every bindable row in line with the live settings.
  *

@@ -13,6 +13,7 @@
  *
  * @module @snnh/dsh-role-config/settings
  */
+import type { Volatile } from '@deepseek-ai/cordis';
 import z from '@deepseek-ai/schemastery';
 /** One exact provider/model route. */
 export interface RouteMember {
@@ -20,6 +21,8 @@ export interface RouteMember {
     readonly provider: string;
     /** Provider-owned exact model id. */
     readonly model: string;
+    /** Optional explicit reasoning effort (thinking level) for this route. */
+    readonly reasoningEffort?: string;
 }
 /** One model the user admitted to the pool, with the user's own description. */
 export interface PoolModel extends RouteMember {
@@ -93,6 +96,8 @@ export interface Bindings {
     readonly sessionTitle: BindingTarget;
     /** Role used when a delegation names neither a role nor a model. */
     readonly delegateDefault: BindingTarget;
+    /** Unified fast role for auxiliary functions when their own binding is off. */
+    readonly fast: BindingTarget;
 }
 /** What the model may see, and how. */
 export interface Exposure {
@@ -107,6 +112,8 @@ export interface Exposure {
 export interface Routing {
     /** Walk the role chain after a terminal request failure. */
     readonly fallback: boolean;
+    /** Role whose chain serves as the fallback order for main sessions and direct pool routes. */
+    readonly fallbackRole?: string;
     /** Ask a router model when no condition rule matched. */
     readonly aiEnabled: boolean;
     /** Router model provider route. */
@@ -122,8 +129,6 @@ export interface DelegateConfig {
     readonly provider: string;
     /** Model-facing tool name; must match the official tool it shadows. */
     readonly toolName: string;
-    /** Expose `run_in_background`. */
-    readonly enableRunInBackground: boolean;
 }
 /** The complete settings section this plugin owns. */
 export interface RoleConfigSettings {
@@ -140,332 +145,27 @@ export interface RoleConfigSettings {
     /** Delegation tool wiring. */
     readonly delegate: DelegateConfig;
 }
+/** Loader input: every field is a live reference the Plugins page can edit. */
+export interface PluginConfig {
+    /** Models the main agent may name directly, with the user's descriptions. */
+    readonly pool: Volatile<readonly PoolModel[]>;
+    /** Role presets the delegation tool accepts by id. */
+    readonly roles: Volatile<readonly Role[]>;
+    /** Per-function role bindings. */
+    readonly bindings: Volatile<Bindings>;
+    /** Model-visible surfaces. */
+    readonly exposure: Volatile<Exposure>;
+    /** Routing behaviour. */
+    readonly routing: Volatile<Routing>;
+    /** Delegation tool wiring. */
+    readonly delegate: Volatile<DelegateConfig>;
+}
 /**
  * Plugin configuration. Every field is volatile so the Plugins page edits the
  * live section, and every field carries a default so a deployment that states
  * nothing still boots with the feature off.
  */
-export declare const Config: z<Schemastery.ObjectS<NoInfer<{
-    pool: z<NoInfer<({
-        provider?: string | null;
-        model?: string | null;
-        label?: string | null;
-        description?: string | null;
-        capabilities?: string[] | null;
-    } & import("@deepseek-ai/cosmokit").Dict)[]>, NoInfer<Schemastery.ObjectT<NoInfer<{
-        provider: z<string, string, "defined">;
-        model: z<string, string, "defined">;
-        label: z<string, string, "plain">;
-        description: z<string, string, "defined">;
-        capabilities: z<string[], string[], "defined">;
-    }>>[]>, "volatile-defined">;
-    roles: z<NoInfer<({
-        id?: string | null;
-        label?: string | null;
-        description?: string | null;
-        chain?: ({
-            provider?: string | null;
-            model?: string | null;
-        } & import("@deepseek-ai/cosmokit").Dict)[] | null;
-        rules?: ({
-            label?: string | null;
-            when?: ({
-                promptAny?: string[] | null;
-                promptRegex?: string | null;
-                modalities?: string[] | null;
-                minContextWindow?: number | null;
-                capabilities?: string[] | null;
-            } & import("@deepseek-ai/cosmokit").Dict) | null;
-            use?: ({
-                provider?: string | null;
-                model?: string | null;
-            } & import("@deepseek-ai/cosmokit").Dict) | null;
-        } & import("@deepseek-ai/cosmokit").Dict)[] | null;
-    } & import("@deepseek-ai/cosmokit").Dict)[]>, NoInfer<Schemastery.ObjectT<NoInfer<{
-        id: z<string, string, "defined">;
-        label: z<string, string, "defined">;
-        description: z<string, string, "plain">;
-        chain: z<({
-            provider?: string | null;
-            model?: string | null;
-        } & import("@deepseek-ai/cosmokit").Dict)[], Schemastery.ObjectT<NoInfer<{
-            provider: z<string, string, "defined">;
-            model: z<string, string, "defined">;
-        }>>[], "defined">;
-        rules: z<({
-            label?: string | null;
-            when?: ({
-                promptAny?: string[] | null;
-                promptRegex?: string | null;
-                modalities?: string[] | null;
-                minContextWindow?: number | null;
-                capabilities?: string[] | null;
-            } & import("@deepseek-ai/cosmokit").Dict) | null;
-            use?: ({
-                provider?: string | null;
-                model?: string | null;
-            } & import("@deepseek-ai/cosmokit").Dict) | null;
-        } & import("@deepseek-ai/cosmokit").Dict)[], Schemastery.ObjectT<NoInfer<{
-            label: z<string, string, "plain">;
-            when: z<Schemastery.ObjectS<NoInfer<{
-                promptAny: z<string[], string[], "defined">;
-                promptRegex: z<string, string, "plain">;
-                modalities: z<string[], string[], "defined">;
-                minContextWindow: z<number, number, "defined">;
-                capabilities: z<string[], string[], "defined">;
-            }>>, Schemastery.ObjectT<NoInfer<{
-                promptAny: z<string[], string[], "defined">;
-                promptRegex: z<string, string, "plain">;
-                modalities: z<string[], string[], "defined">;
-                minContextWindow: z<number, number, "defined">;
-                capabilities: z<string[], string[], "defined">;
-            }>>, "defined">;
-            use: z<Schemastery.ObjectS<NoInfer<{
-                provider: z<string, string, "defined">;
-                model: z<string, string, "defined">;
-            }>>, Schemastery.ObjectT<NoInfer<{
-                provider: z<string, string, "defined">;
-                model: z<string, string, "defined">;
-            }>>, "defined">;
-        }>>[], "defined">;
-    }>>[]>, "volatile-defined">;
-    bindings: z<NoInfer<Schemastery.ObjectS<NoInfer<{
-        compact: z<Schemastery.ObjectS<NoInfer<{
-            kind: z<"off" | "role", "off" | "role", "defined">;
-            role: z<string, string, "plain">;
-        }>>, Schemastery.ObjectT<NoInfer<{
-            kind: z<"off" | "role", "off" | "role", "defined">;
-            role: z<string, string, "plain">;
-        }>>, "defined">;
-        sessionTitle: z<Schemastery.ObjectS<NoInfer<{
-            kind: z<"off" | "role", "off" | "role", "defined">;
-            role: z<string, string, "plain">;
-        }>>, Schemastery.ObjectT<NoInfer<{
-            kind: z<"off" | "role", "off" | "role", "defined">;
-            role: z<string, string, "plain">;
-        }>>, "defined">;
-        delegateDefault: z<Schemastery.ObjectS<NoInfer<{
-            kind: z<"off" | "role", "off" | "role", "defined">;
-            role: z<string, string, "plain">;
-        }>>, Schemastery.ObjectT<NoInfer<{
-            kind: z<"off" | "role", "off" | "role", "defined">;
-            role: z<string, string, "plain">;
-        }>>, "defined">;
-    }>>>, NoInfer<Schemastery.ObjectT<NoInfer<{
-        compact: z<Schemastery.ObjectS<NoInfer<{
-            kind: z<"off" | "role", "off" | "role", "defined">;
-            role: z<string, string, "plain">;
-        }>>, Schemastery.ObjectT<NoInfer<{
-            kind: z<"off" | "role", "off" | "role", "defined">;
-            role: z<string, string, "plain">;
-        }>>, "defined">;
-        sessionTitle: z<Schemastery.ObjectS<NoInfer<{
-            kind: z<"off" | "role", "off" | "role", "defined">;
-            role: z<string, string, "plain">;
-        }>>, Schemastery.ObjectT<NoInfer<{
-            kind: z<"off" | "role", "off" | "role", "defined">;
-            role: z<string, string, "plain">;
-        }>>, "defined">;
-        delegateDefault: z<Schemastery.ObjectS<NoInfer<{
-            kind: z<"off" | "role", "off" | "role", "defined">;
-            role: z<string, string, "plain">;
-        }>>, Schemastery.ObjectT<NoInfer<{
-            kind: z<"off" | "role", "off" | "role", "defined">;
-            role: z<string, string, "plain">;
-        }>>, "defined">;
-    }>>>, "volatile-defined">;
-    exposure: z<NoInfer<Schemastery.ObjectS<NoInfer<{
-        listTool: z<boolean, boolean, "defined">;
-        sessionStart: z<boolean, boolean, "defined">;
-        delegateTool: z<boolean, boolean, "defined">;
-    }>>>, NoInfer<Schemastery.ObjectT<NoInfer<{
-        listTool: z<boolean, boolean, "defined">;
-        sessionStart: z<boolean, boolean, "defined">;
-        delegateTool: z<boolean, boolean, "defined">;
-    }>>>, "volatile-defined">;
-    routing: z<NoInfer<Schemastery.ObjectS<NoInfer<{
-        fallback: z<boolean, boolean, "defined">;
-        aiEnabled: z<boolean, boolean, "defined">;
-        aiProvider: z<string, string, "plain">;
-        aiModel: z<string, string, "plain">;
-        aiTimeoutMs: z<number, number, "defined">;
-    }>>>, NoInfer<Schemastery.ObjectT<NoInfer<{
-        fallback: z<boolean, boolean, "defined">;
-        aiEnabled: z<boolean, boolean, "defined">;
-        aiProvider: z<string, string, "plain">;
-        aiModel: z<string, string, "plain">;
-        aiTimeoutMs: z<number, number, "defined">;
-    }>>>, "volatile-defined">;
-    delegate: z<NoInfer<Schemastery.ObjectS<NoInfer<{
-        provider: z<string, string, "defined">;
-        toolName: z<string, string, "defined">;
-        enableRunInBackground: z<boolean, boolean, "defined">;
-    }>>>, NoInfer<Schemastery.ObjectT<NoInfer<{
-        provider: z<string, string, "defined">;
-        toolName: z<string, string, "defined">;
-        enableRunInBackground: z<boolean, boolean, "defined">;
-    }>>>, "volatile-defined">;
-}>>, Schemastery.ObjectT<NoInfer<{
-    pool: z<NoInfer<({
-        provider?: string | null;
-        model?: string | null;
-        label?: string | null;
-        description?: string | null;
-        capabilities?: string[] | null;
-    } & import("@deepseek-ai/cosmokit").Dict)[]>, NoInfer<Schemastery.ObjectT<NoInfer<{
-        provider: z<string, string, "defined">;
-        model: z<string, string, "defined">;
-        label: z<string, string, "plain">;
-        description: z<string, string, "defined">;
-        capabilities: z<string[], string[], "defined">;
-    }>>[]>, "volatile-defined">;
-    roles: z<NoInfer<({
-        id?: string | null;
-        label?: string | null;
-        description?: string | null;
-        chain?: ({
-            provider?: string | null;
-            model?: string | null;
-        } & import("@deepseek-ai/cosmokit").Dict)[] | null;
-        rules?: ({
-            label?: string | null;
-            when?: ({
-                promptAny?: string[] | null;
-                promptRegex?: string | null;
-                modalities?: string[] | null;
-                minContextWindow?: number | null;
-                capabilities?: string[] | null;
-            } & import("@deepseek-ai/cosmokit").Dict) | null;
-            use?: ({
-                provider?: string | null;
-                model?: string | null;
-            } & import("@deepseek-ai/cosmokit").Dict) | null;
-        } & import("@deepseek-ai/cosmokit").Dict)[] | null;
-    } & import("@deepseek-ai/cosmokit").Dict)[]>, NoInfer<Schemastery.ObjectT<NoInfer<{
-        id: z<string, string, "defined">;
-        label: z<string, string, "defined">;
-        description: z<string, string, "plain">;
-        chain: z<({
-            provider?: string | null;
-            model?: string | null;
-        } & import("@deepseek-ai/cosmokit").Dict)[], Schemastery.ObjectT<NoInfer<{
-            provider: z<string, string, "defined">;
-            model: z<string, string, "defined">;
-        }>>[], "defined">;
-        rules: z<({
-            label?: string | null;
-            when?: ({
-                promptAny?: string[] | null;
-                promptRegex?: string | null;
-                modalities?: string[] | null;
-                minContextWindow?: number | null;
-                capabilities?: string[] | null;
-            } & import("@deepseek-ai/cosmokit").Dict) | null;
-            use?: ({
-                provider?: string | null;
-                model?: string | null;
-            } & import("@deepseek-ai/cosmokit").Dict) | null;
-        } & import("@deepseek-ai/cosmokit").Dict)[], Schemastery.ObjectT<NoInfer<{
-            label: z<string, string, "plain">;
-            when: z<Schemastery.ObjectS<NoInfer<{
-                promptAny: z<string[], string[], "defined">;
-                promptRegex: z<string, string, "plain">;
-                modalities: z<string[], string[], "defined">;
-                minContextWindow: z<number, number, "defined">;
-                capabilities: z<string[], string[], "defined">;
-            }>>, Schemastery.ObjectT<NoInfer<{
-                promptAny: z<string[], string[], "defined">;
-                promptRegex: z<string, string, "plain">;
-                modalities: z<string[], string[], "defined">;
-                minContextWindow: z<number, number, "defined">;
-                capabilities: z<string[], string[], "defined">;
-            }>>, "defined">;
-            use: z<Schemastery.ObjectS<NoInfer<{
-                provider: z<string, string, "defined">;
-                model: z<string, string, "defined">;
-            }>>, Schemastery.ObjectT<NoInfer<{
-                provider: z<string, string, "defined">;
-                model: z<string, string, "defined">;
-            }>>, "defined">;
-        }>>[], "defined">;
-    }>>[]>, "volatile-defined">;
-    bindings: z<NoInfer<Schemastery.ObjectS<NoInfer<{
-        compact: z<Schemastery.ObjectS<NoInfer<{
-            kind: z<"off" | "role", "off" | "role", "defined">;
-            role: z<string, string, "plain">;
-        }>>, Schemastery.ObjectT<NoInfer<{
-            kind: z<"off" | "role", "off" | "role", "defined">;
-            role: z<string, string, "plain">;
-        }>>, "defined">;
-        sessionTitle: z<Schemastery.ObjectS<NoInfer<{
-            kind: z<"off" | "role", "off" | "role", "defined">;
-            role: z<string, string, "plain">;
-        }>>, Schemastery.ObjectT<NoInfer<{
-            kind: z<"off" | "role", "off" | "role", "defined">;
-            role: z<string, string, "plain">;
-        }>>, "defined">;
-        delegateDefault: z<Schemastery.ObjectS<NoInfer<{
-            kind: z<"off" | "role", "off" | "role", "defined">;
-            role: z<string, string, "plain">;
-        }>>, Schemastery.ObjectT<NoInfer<{
-            kind: z<"off" | "role", "off" | "role", "defined">;
-            role: z<string, string, "plain">;
-        }>>, "defined">;
-    }>>>, NoInfer<Schemastery.ObjectT<NoInfer<{
-        compact: z<Schemastery.ObjectS<NoInfer<{
-            kind: z<"off" | "role", "off" | "role", "defined">;
-            role: z<string, string, "plain">;
-        }>>, Schemastery.ObjectT<NoInfer<{
-            kind: z<"off" | "role", "off" | "role", "defined">;
-            role: z<string, string, "plain">;
-        }>>, "defined">;
-        sessionTitle: z<Schemastery.ObjectS<NoInfer<{
-            kind: z<"off" | "role", "off" | "role", "defined">;
-            role: z<string, string, "plain">;
-        }>>, Schemastery.ObjectT<NoInfer<{
-            kind: z<"off" | "role", "off" | "role", "defined">;
-            role: z<string, string, "plain">;
-        }>>, "defined">;
-        delegateDefault: z<Schemastery.ObjectS<NoInfer<{
-            kind: z<"off" | "role", "off" | "role", "defined">;
-            role: z<string, string, "plain">;
-        }>>, Schemastery.ObjectT<NoInfer<{
-            kind: z<"off" | "role", "off" | "role", "defined">;
-            role: z<string, string, "plain">;
-        }>>, "defined">;
-    }>>>, "volatile-defined">;
-    exposure: z<NoInfer<Schemastery.ObjectS<NoInfer<{
-        listTool: z<boolean, boolean, "defined">;
-        sessionStart: z<boolean, boolean, "defined">;
-        delegateTool: z<boolean, boolean, "defined">;
-    }>>>, NoInfer<Schemastery.ObjectT<NoInfer<{
-        listTool: z<boolean, boolean, "defined">;
-        sessionStart: z<boolean, boolean, "defined">;
-        delegateTool: z<boolean, boolean, "defined">;
-    }>>>, "volatile-defined">;
-    routing: z<NoInfer<Schemastery.ObjectS<NoInfer<{
-        fallback: z<boolean, boolean, "defined">;
-        aiEnabled: z<boolean, boolean, "defined">;
-        aiProvider: z<string, string, "plain">;
-        aiModel: z<string, string, "plain">;
-        aiTimeoutMs: z<number, number, "defined">;
-    }>>>, NoInfer<Schemastery.ObjectT<NoInfer<{
-        fallback: z<boolean, boolean, "defined">;
-        aiEnabled: z<boolean, boolean, "defined">;
-        aiProvider: z<string, string, "plain">;
-        aiModel: z<string, string, "plain">;
-        aiTimeoutMs: z<number, number, "defined">;
-    }>>>, "volatile-defined">;
-    delegate: z<NoInfer<Schemastery.ObjectS<NoInfer<{
-        provider: z<string, string, "defined">;
-        toolName: z<string, string, "defined">;
-        enableRunInBackground: z<boolean, boolean, "defined">;
-    }>>>, NoInfer<Schemastery.ObjectT<NoInfer<{
-        provider: z<string, string, "defined">;
-        toolName: z<string, string, "defined">;
-        enableRunInBackground: z<boolean, boolean, "defined">;
-    }>>>, "volatile-defined">;
-}>>, "plain">;
+export declare const Config: z<Partial<Record<string, unknown>>, PluginConfig>;
 /** Stable identity for one exact route. */
 export declare function routeKey(route: RouteMember): string;
 /** Human-readable `provider/model` for diagnostics and descriptions. */

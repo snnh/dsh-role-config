@@ -11,7 +11,7 @@
  */
 import type { Context as ClientContext } from '@deepseek-ai/cordis';
 import { type RoleConfigKey } from './locales.ts';
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
     interface LocaleNamespaceMap {
         /** Role Config page copy. */
         'settings.role-config': RoleConfigKey;

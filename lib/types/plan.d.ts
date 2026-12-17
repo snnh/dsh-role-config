@@ -27,6 +27,8 @@ export interface DelegationRequest {
     readonly provider?: string;
     /** Model id the model named directly. */
     readonly model?: string;
+    /** Optional explicit reasoning effort for a directly named route. */
+    readonly reasoningEffort?: string;
 }
 /** How a plan was reached. */
 export type PlanSource = 'rule' | 'chain' | 'ai' | 'direct' | 'inherit' | 'default';
@@ -67,6 +69,10 @@ export declare class DelegationPlanner {
      * @throws Error with an actionable message for an unusable request.
      */
     plan(request: DelegationRequest, signal: AbortSignal): Promise<DelegationPlan>;
+    /** Fill in the pool entry's reasoning effort, keeping any explicit member override. */
+    private withPoolEffort;
+    /** Direct routes may walk the configured fallback role after the primary route. */
+    private directChain;
     /** Describe the members for the router call. */
     private candidates;
 }

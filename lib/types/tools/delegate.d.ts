@@ -2,15 +2,15 @@
  * The delegation tool: the model's only way to start a subagent here.
  *
  * It is registered under the official tool's own name and replaces it for
- * every agent (see `official-tool.ts` for the precondition). Its parameter
- * surface mirrors the official tool — `description`, `prompt`, and
- * `run_in_background` — and adds the two ways this plugin decides a route:
- * `role` (the operator's rules pick the model) and `provider` + `model` (the
- * model names a pool member directly).
+ * every agent at the nearer agent scope. Its parameter surface mirrors the
+ * current official tool — `description`, optional `name`, and `prompt` — and
+ * adds the two ways this plugin decides a route: `role` (the operator's rules
+ * pick the model) and `provider` + `model` (the model names a pool member
+ * directly). Explicit routes may also carry `reasoning_effort`.
  *
- * Everything else is the official behaviour: one child published through
- * `ctx.subagents`, one-shot background through `ctx.jobs`, and the child's
- * final output returned to the caller.
+ * Like the official tool, it starts an independently managed activation and
+ * immediately returns the child's name; the runtime delivers the completion
+ * notice. Agent Teams therefore use the same routed delegation path.
  *
  * @module @snnh/dsh-role-config/tools/delegate
  */
@@ -18,19 +18,13 @@ import type { Context } from '@deepseek-ai/cordis';
 import type { FailoverRegistry } from '../failover.ts';
 import type { DelegationPlanner } from '../plan.ts';
 import type { RoleConfigSettings } from '../settings.ts';
-declare module '@deepseek-ai/dsh-jobs' {
-    interface JobKindMap {
-        /** One background delegation this plugin's tool started. */
-        subagent: 'subagent';
-    }
-}
 /** Services the delegation tool reads at call time. */
 export interface DelegateDeps {
     /** Current settings snapshot reader. */
     settings(): RoleConfigSettings;
     /** Request resolver: roles, rules, the optional router, direct routes. */
     planner: DelegationPlanner;
-    /** Children this plugin started through a role, for priority failover. */
+    /** Children this plugin started through a role or fallback chain. */
     failover: FailoverRegistry;
     /** Operator-facing diagnostics, also mirrored to the console. */
     warn(message: string): void;

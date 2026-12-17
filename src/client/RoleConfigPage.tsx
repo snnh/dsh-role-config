@@ -11,13 +11,13 @@
 
 import { useId } from 'react'
 import type { CSSProperties } from 'react'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import { SettingsForm } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { RoleConfigPageFace, RoleConfigPageState, CatalogRow } from './controller.ts'
 import { poolHas } from './controller.ts'
 import type { RoleConfigKey } from './locales.ts'
-import type { PoolModel, RoleConfigSettings, RouteMember, RouteRule } from '../settings.ts'
+import type { Bindings, PoolModel, RoleConfigSettings, RouteMember, RouteRule } from '../settings.ts'
 
 /**
  * Draft-shaped mirrors of the settings types: the page edits mutable clones,
@@ -31,7 +31,7 @@ interface DraftRole {
   rules?: RouteRule[]
 }
 /** Props the Plugins page injects into this page. */
-export type RoleConfigPageProps = PropsRuntime<'plugins.item'>
+export type RoleConfigPageProps = PropsRuntime<'plugins.row.config'>
   & PropsLocale<'settings.role-config'>
   & InjectFace<RoleConfigPageFace>
 
@@ -129,6 +129,13 @@ function PoolSection(props: { t: Copy; state: RoleConfigPageState; edit: Edit; r
               onChange={event => { update(index, { label: event.target.value }) }}
             />
           </label>
+          <label style={label}>{t('poolReasoningEffort')}
+            <input
+              style={field}
+              value={entry.reasoningEffort ?? ''}
+              onChange={event => { update(index, { reasoningEffort: event.target.value }) }}
+            />
+          </label>
           <label style={label}>{t('poolDescription')}
             <textarea
               style={field}
@@ -152,6 +159,7 @@ function PoolSection(props: { t: Copy; state: RoleConfigPageState; edit: Edit; r
         <button type="button" onClick={props.retryCatalog}>{t('poolRetry')}</button>
         <span style={muted}>{state.catalogStatus}</span>
       </div>
+      {state.catalogPartial ? <p style={muted}>{t('poolPartial')}</p> : null}
       {state.catalog.map(group => (
         <div key={group.provider}>
           <div style={muted}>{group.providerName}</div>
@@ -220,7 +228,7 @@ function RolesSection(props: { t: Copy; state: RoleConfigPageState; edit: Edit; 
               {role.chain.length === 0 ? <div style={muted}>{t('chainEmpty')}</div> : null}
               {role.chain.map((member, memberIndex) => (
                 <div key={`${member.provider}/${member.model}`} style={inline}>
-                  <span style={mono}>{memberIndex + 1}. {member.provider}/{member.model}</span>
+                  <span style={mono}>{memberIndex + 1}. {routeText(member)}</span>
                   <button type="button" disabled={memberIndex === 0} onClick={() => { moveMember(props, roleIndex, memberIndex, -1) }}>{t('memberUp')}</button>
                   <button type="button" disabled={memberIndex === role.chain.length - 1} onClick={() => { moveMember(props, roleIndex, memberIndex, 1) }}>{t('memberDown')}</button>
                   <button type="button" onClick={() => { mutateRole(roleIndex, current => ({ ...current, chain: current.chain.filter((_, index) => index !== memberIndex) })) }}>{t('memberRemove')}</button>
@@ -237,7 +245,7 @@ function RolesSection(props: { t: Copy; state: RoleConfigPageState; edit: Edit; 
                 <option value="">{t('chainAdd')}</option>
                 {settings.pool
                   .filter(entry => !role.chain.some(member => member.provider === entry.provider && member.model === entry.model))
-                  .map(entry => <option key={`${entry.provider}/${entry.model}`} value={`${entry.provider}\u0000${entry.model}`}>{entry.provider}/{entry.model}</option>)}
+                  .map(entry => <option key={`${entry.provider}/${entry.model}`} value={`${entry.provider}\u0000${entry.model}`}>{routeText(entry)}</option>)}
               </select>
             </div>
             <div>
@@ -296,7 +304,7 @@ function RolesSection(props: { t: Copy; state: RoleConfigPageState; edit: Edit; 
                       >
                         {role.chain.map(member => (
                           <option key={`${member.provider}/${member.model}`} value={`${member.provider}\u0000${member.model}`}>
-                            {member.provider}/{member.model}
+                            {routeText(member)}
                           </option>
                         ))}
                       </select>
@@ -368,6 +376,21 @@ function SwitchSection(props: {
         <span style={muted}>{t('switchesRestoreHint')}</span>
       </div>
       {checkbox('switchesFallback', settings.routing.fallback, next => { set(draft => ({ ...draft, routing: { ...draft.routing, fallback: next } })) })}
+      <div style={inline}>
+        <label style={label}>{t('switchesFallbackRole')}
+          <select
+            style={field}
+            value={settings.routing.fallbackRole ?? ''}
+            onChange={event => { set(draft => ({ ...draft, routing: { ...draft.routing, fallbackRole: event.target.value } })) }}
+          >
+            <option value="">{t('switchesFallbackRoleNone')}</option>
+            {settings.roles.map(role => (
+              <option key={role.id} value={role.id}>{role.label || role.id}</option>
+            ))}
+          </select>
+        </label>
+        <span style={muted}>{t('switchesFallbackRoleHint')}</span>
+      </div>
       {checkbox('switchesAi', settings.routing.aiEnabled, next => { set(draft => ({ ...draft, routing: { ...draft.routing, aiEnabled: next } })) })}
       <div style={inline}>
         <label style={label}>{t('switchesAiProvider')}
@@ -439,11 +462,20 @@ function SwitchSection(props: {
 }
 
 /** The bindable features, in the order the page lists them. */
-const BINDINGS: readonly { key: 'compact' | 'sessionTitle' | 'delegateDefault'; labelKey: RoleConfigKey }[] = [
+const BINDINGS: readonly { key: keyof Bindings; labelKey: RoleConfigKey }[] = [
   { key: 'compact', labelKey: 'bindingCompact' },
   { key: 'sessionTitle', labelKey: 'bindingSessionTitle' },
   { key: 'delegateDefault', labelKey: 'bindingDelegateDefault' },
+  { key: 'fast', labelKey: 'bindingFast' },
 ]
+
+/** Render one route as `provider/model`, appending its reasoning effort when set. */
+function routeText(route: RouteMember): string {
+  const effort = route.reasoningEffort
+  return effort !== undefined && effort.length > 0
+    ? `${route.provider}/${route.model} (${effort})`
+    : `${route.provider}/${route.model}`
+}
 
 /** Split one comma-separated control into trimmed, non-empty entries. */
 function splitList(value: string): string[] {

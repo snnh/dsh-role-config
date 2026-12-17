@@ -33,6 +33,8 @@ export interface DelegationRequest {
   readonly provider?: string
   /** Model id the model named directly. */
   readonly model?: string
+  /** Optional explicit reasoning effort for a directly named route. */
+  readonly reasoningEffort?: string
 }
 
 /** How a plan was reached. */
@@ -87,11 +89,21 @@ export class DelegationPlanner {
       if (request.provider === undefined || request.model === undefined) {
         throw new Error('`provider` and `model` must be supplied together')
       }
-      const route: RouteMember = { provider: request.provider, model: request.model }
+      const base: RouteMember = { provider: request.provider, model: request.model }
+      const effort = request.reasoningEffort !== undefined && request.reasoningEffort.length > 0
+        ? request.reasoningEffort
+        : poolEntryOf(settings, base)?.reasoningEffort
+      const route: RouteMember = effort === undefined || effort.length === 0
+        ? base
+        : { ...base, reasoningEffort: effort }
       if (!indexPool(settings).has(routeKey(route))) {
         throw new Error(`${routeLabel(route)} is not in the operator's model pool; call list_model_roles for the models you may name`)
       }
-      return { route, chain: [route], source: 'direct' }
+      return { route, chain: this.directChain(settings, route), source: 'direct' }
+    }
+
+    if (request.reasoningEffort !== undefined && request.reasoningEffort.length > 0) {
+      throw new Error('`reasoning_effort` requires `provider` and `model`')
     }
 
     const requestedRole = request.role
@@ -110,8 +122,8 @@ export class DelegationPlanner {
     const byRule = selectByRules(role, request.prompt, facts)
     if (byRule !== undefined) {
       return {
-        route: byRule.member,
-        chain: fallbackOrder(role, byRule.member),
+        route: this.withPoolEffort(settings, byRule.member),
+        chain: fallbackOrder(role, byRule.member).map(member => this.withPoolEffort(settings, member)),
         role: role.id,
         source: 'rule',
       }
@@ -127,7 +139,12 @@ export class DelegationPlanner {
         signal,
       })
       if (chosen !== undefined) {
-        return { route: chosen, chain: fallbackOrder(role, chosen), role: role.id, source: 'ai' }
+        return {
+          route: this.withPoolEffort(settings, chosen),
+          chain: fallbackOrder(role, chosen).map(member => this.withPoolEffort(settings, member)),
+          role: role.id,
+          source: 'ai',
+        }
       }
     }
     const head = role.chain[0]
@@ -135,7 +152,38 @@ export class DelegationPlanner {
       /* v8 ignore next -- guarded by the empty-chain check above. */
       throw new Error(`role "${requestedRole}" has no members yet`)
     }
-    return { route: head, chain: fallbackOrder(role, head), role: role.id, source: 'chain' }
+    return {
+      route: this.withPoolEffort(settings, head),
+      chain: fallbackOrder(role, head).map(member => this.withPoolEffort(settings, member)),
+      role: role.id,
+      source: 'chain',
+    }
+  }
+
+  /** Fill in the pool entry's reasoning effort, keeping any explicit member override. */
+  private withPoolEffort(settings: RoleConfigSettings, route: RouteMember): RouteMember {
+    const effort = settings.pool.find(entry => routeKey(entry) === routeKey(route))?.reasoningEffort
+      ?? (route.reasoningEffort !== undefined && route.reasoningEffort.length > 0 ? route.reasoningEffort : undefined)
+    if (effort === undefined || effort.length === 0) return route
+    return { ...route, reasoningEffort: effort }
+  }
+
+  /** Direct routes may walk the configured fallback role after the primary route. */
+  private directChain(settings: RoleConfigSettings, primary: RouteMember): RouteMember[] {
+    const order: RouteMember[] = [primary]
+    if (!settings.routing.fallback) return order
+    const roleId = settings.routing.fallbackRole
+    if (roleId === undefined || roleId.length === 0) return order
+    const role = indexRoles(settings).get(roleId)
+    if (role === undefined) return order
+    const seen = new Set<string>([routeKey(primary)])
+    for (const member of role.chain) {
+      const key = routeKey(member)
+      if (seen.has(key)) continue
+      seen.add(key)
+      order.push(this.withPoolEffort(settings, member))
+    }
+    return order
   }
 
   /** Describe the members for the router call. */

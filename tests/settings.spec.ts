@@ -40,15 +40,15 @@ describe('role-config settings', () => {
     expect(settings.pool.get()).toEqual([])
     expect(settings.roles.get()).toEqual([])
     expect(settings.bindings.get()).toEqual({
-      compact: { kind: 'off' }, sessionTitle: { kind: 'off' }, delegateDefault: { kind: 'off' },
+      compact: { kind: 'off' }, sessionTitle: { kind: 'off' }, delegateDefault: { kind: 'off' }, fast: { kind: 'off' },
     })
     // A deployment that states nothing gets no model-visible surface: the
     // plugin registers its tools only once an operator asks for them.
     expect(settings.exposure.get()).toEqual({ listTool: false, sessionStart: false, delegateTool: false })
     expect(settings.routing.get()).toEqual({
-      fallback: true, aiEnabled: false, aiProvider: undefined, aiModel: undefined, aiTimeoutMs: 8000,
+      fallback: true, fallbackRole: undefined, aiEnabled: false, aiProvider: undefined, aiModel: undefined, aiTimeoutMs: 8000,
     })
-    expect(settings.delegate.get()).toEqual({ provider: 'spawn', toolName: 'subagent', enableRunInBackground: true })
+    expect(settings.delegate.get()).toEqual({ provider: 'spawn', toolName: 'subagent' })
   })
 
   it('accepts a sound document', () => {
@@ -151,6 +151,13 @@ describe('role-config settings', () => {
     expect(problems.map(problem => problem.message)).toEqual([
       'choose a role or turn this binding off',
       'role "ghost" does not exist',
+    ])
+  })
+
+  it('reports a fallback role that does not exist', () => {
+    const problems = inspectRoleConfig(resolved({ routing: { fallbackRole: 'ghost' } }))
+    expect(problems.map(problem => `${problem.path}: ${problem.message}`)).toEqual([
+      'routing.fallbackRole: role "ghost" does not exist',
     ])
   })
 

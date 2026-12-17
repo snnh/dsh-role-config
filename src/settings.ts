@@ -14,6 +14,7 @@
  * @module @snnh/dsh-role-config/settings
  */
 
+import type { Volatile } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 
 /** One exact provider/model route. */
@@ -22,6 +23,8 @@ export interface RouteMember {
   readonly provider: string
   /** Provider-owned exact model id. */
   readonly model: string
+  /** Optional explicit reasoning effort (thinking level) for this route. */
+  readonly reasoningEffort?: string
 }
 
 /** One model the user admitted to the pool, with the user's own description. */
@@ -101,6 +104,8 @@ export interface Bindings {
   readonly sessionTitle: BindingTarget
   /** Role used when a delegation names neither a role nor a model. */
   readonly delegateDefault: BindingTarget
+  /** Unified fast role for auxiliary functions when their own binding is off. */
+  readonly fast: BindingTarget
 }
 
 /** What the model may see, and how. */
@@ -117,6 +122,8 @@ export interface Exposure {
 export interface Routing {
   /** Walk the role chain after a terminal request failure. */
   readonly fallback: boolean
+  /** Role whose chain serves as the fallback order for main sessions and direct pool routes. */
+  readonly fallbackRole?: string
   /** Ask a router model when no condition rule matched. */
   readonly aiEnabled: boolean
   /** Router model provider route. */
@@ -133,8 +140,6 @@ export interface DelegateConfig {
   readonly provider: string
   /** Model-facing tool name; must match the official tool it shadows. */
   readonly toolName: string
-  /** Expose `run_in_background`. */
-  readonly enableRunInBackground: boolean
 }
 
 /** The complete settings section this plugin owns. */
@@ -153,9 +158,26 @@ export interface RoleConfigSettings {
   readonly delegate: DelegateConfig
 }
 
+/** Loader input: every field is a live reference the Plugins page can edit. */
+export interface PluginConfig {
+  /** Models the main agent may name directly, with the user's descriptions. */
+  readonly pool: Volatile<readonly PoolModel[]>
+  /** Role presets the delegation tool accepts by id. */
+  readonly roles: Volatile<readonly Role[]>
+  /** Per-function role bindings. */
+  readonly bindings: Volatile<Bindings>
+  /** Model-visible surfaces. */
+  readonly exposure: Volatile<Exposure>
+  /** Routing behaviour. */
+  readonly routing: Volatile<Routing>
+  /** Delegation tool wiring. */
+  readonly delegate: Volatile<DelegateConfig>
+}
+
 const routeMember = z.object({
   provider: z.string().required(),
   model: z.string().required(),
+  reasoningEffort: z.string(),
 })
 
 const bindingTarget = z.object({
@@ -172,6 +194,7 @@ export const Config = z.object({
   pool: z.array(z.object({
     provider: z.string().required(),
     model: z.string().required(),
+    reasoningEffort: z.string(),
     label: z.string(),
     description: z.string().default(''),
     capabilities: z.array(z.string()).default([]),
@@ -199,6 +222,7 @@ export const Config = z.object({
     compact: bindingTarget.default({ kind: 'off' }),
     sessionTitle: bindingTarget.default({ kind: 'off' }),
     delegateDefault: bindingTarget.default({ kind: 'off' }),
+    fast: bindingTarget.default({ kind: 'off' }),
   }).default({}).volatile(),
   exposure: z.object({
     listTool: z.boolean().default(false),
@@ -207,6 +231,7 @@ export const Config = z.object({
   }).default({}).volatile(),
   routing: z.object({
     fallback: z.boolean().default(true),
+    fallbackRole: z.string(),
     aiEnabled: z.boolean().default(false),
     aiProvider: z.string(),
     aiModel: z.string(),
@@ -215,9 +240,8 @@ export const Config = z.object({
   delegate: z.object({
     provider: z.string().default('spawn'),
     toolName: z.string().default('subagent'),
-    enableRunInBackground: z.boolean().default(true),
   }).default({}).volatile(),
-})
+}) as unknown as z<Partial<Record<string, unknown>>, PluginConfig>
 
 /** Stable identity for one exact route. */
 export function routeKey(route: RouteMember): string {
@@ -336,6 +360,7 @@ export function inspectRoleConfig(settings: RoleConfigSettings): RoleConfigProbl
     [configuredBindings.compact, 'bindings.compact'],
     [configuredBindings.sessionTitle, 'bindings.sessionTitle'],
     [configuredBindings.delegateDefault, 'bindings.delegateDefault'],
+    [configuredBindings.fast, 'bindings.fast'],
   ]
   for (const [binding, path] of bindings) {
     if (binding?.kind !== 'role') continue
@@ -360,6 +385,11 @@ export function inspectRoleConfig(settings: RoleConfigSettings): RoleConfigProbl
     if (!Number.isFinite(timeout) || timeout <= 0) {
       problems.push({ path: 'routing.aiTimeoutMs', message: 'the router deadline must be a positive number' })
     }
+  }
+
+  const fallbackRole = (settings.routing ?? {}).fallbackRole ?? ''
+  if (fallbackRole.length > 0 && !roleIds.has(fallbackRole)) {
+    problems.push({ path: 'routing.fallbackRole', message: `role "${fallbackRole}" does not exist` })
   }
 
   if ((settings.delegate?.provider ?? '').trim().length === 0) {

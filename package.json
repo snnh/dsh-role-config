@@ -1,7 +1,7 @@
 {
   "name": "@snnh/dsh-role-config",
-  "version": "0.1.1",
-  "description": "Role presets and a model pool for dsh: role-routed delegation with capability conditions and priority fallback",
+  "version": "0.2.0",
+  "description": "Role presets, a model pool, fallback, and a unified fast role for dsh 0.3: role-routed delegation and function bindings",
   "license": "MIT",
   "type": "module",
   "repository": {
@@ -26,8 +26,7 @@
     },
     "./package.json": "./package.json",
     "./icon": "./icon.svg",
-    "./locale/en.json": "./locale/en.json",
-    "./locale/zh.json": "./locale/zh.json"
+    "./locale/*.json": "./locale/*.json"
   },
   "files": [
     "lib/**/*.js",
@@ -42,10 +41,6 @@
     },
     "client": {
       "platform": "web",
-      "external": [
-        "@deepseek-ai/dsh-client-locale",
-        "@deepseek-ai/dsh-client-ui-settings"
-      ],
       "inject": [
         "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-ui-settings",
@@ -53,6 +48,9 @@
         "@deepseek-ai/dsh-api-remotes"
       ]
     }
+  },
+  "engines": {
+    "node": ">=24.0.0"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json && node build/client-bundle.mjs",
@@ -62,21 +60,57 @@
     "build:client": "node build/client-bundle.mjs"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": ">=0.2.0-0",
-    "@deepseek-ai/schemastery": ">=0.2.0-0",
-    "@deepseek-ai/dsh-agent": ">=0.2.0-0",
-    "@deepseek-ai/dsh-jobs": ">=0.2.0-0",
-    "@deepseek-ai/dsh-llm": ">=0.2.0-0",
-    "@deepseek-ai/dsh-session": ">=0.2.0-0",
-    "@deepseek-ai/dsh-subagent": ">=0.2.0-0",
-    "@deepseek-ai/dsh-system-prompt": ">=0.2.0-0",
-    "@deepseek-ai/dsh-tools": ">=0.2.0-0",
-    "@deepseek-ai/dsh-scope": ">=0.2.0-0"
+    "@deepseek-ai/cordis": ">=4.2.0",
+    "@deepseek-ai/cordis-plugin-loader": ">=1.2.0",
+    "@deepseek-ai/dsh-agent": ">=0.3.0-rc.1",
+    "@deepseek-ai/dsh-jobs": ">=0.3.0-rc.1",
+    "@deepseek-ai/dsh-llm": ">=0.3.0-rc.1",
+    "@deepseek-ai/dsh-scope": ">=0.3.0-rc.1",
+    "@deepseek-ai/dsh-session": ">=0.3.0-rc.1",
+    "@deepseek-ai/dsh-subagent": ">=0.3.0-rc.1",
+    "@deepseek-ai/dsh-system-prompt": ">=0.3.0-rc.1",
+    "@deepseek-ai/dsh-tools": ">=0.3.0-rc.1",
+    "@deepseek-ai/dsh-util-values": ">=0.3.0-rc.1",
+    "@deepseek-ai/schemastery": ">=3.20.0"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/cordis-plugin-loader": {
+      "optional": true
+    }
   },
   "devDependencies": {
+    "@deepseek-ai/cordis": "4.2.1",
+    "@deepseek-ai/cordis-plugin-loader": "1.2.1",
+    "@deepseek-ai/dsh-agent": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-agent-loop": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-api-remotes": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-api-settings-controller": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-client-locale": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-client-store": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-client-ui-plugin-manager": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-client-ui-primitives": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-client-ui-renderer": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-client-ui-settings": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-client-ui-slots": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-jobs": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-llm": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-scope": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-session": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-session-data-persisted": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-session-projection": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-subagent": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-system-prompt": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-tool-registry-native": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-tool-testkit": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-tools": "0.3.0-rc.3",
+    "@deepseek-ai/dsh-util-values": "0.3.0-rc.3",
+    "@deepseek-ai/schemastery": "3.20.1",
     "@types/node": "^24.0.0",
-    "typescript": "^5.9.2",
-    "vitest": "^3.2.0"
+    "@types/react": "~19.3.2",
+    "react": "^19.3.1",
+    "rolldown": "^1.2.7",
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.11"
   },
   "icon": "./icon.svg"
 }

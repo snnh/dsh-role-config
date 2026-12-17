@@ -22,6 +22,7 @@ const ROLES = {
     compact: { kind: 'role' as const, role: 'cheap' },
     sessionTitle: { kind: 'off' as const },
     delegateDefault: { kind: 'off' as const },
+    fast: { kind: 'off' as const },
   },
 }
 
@@ -66,7 +67,7 @@ describe('role-config function bindings', () => {
     // Turning the binding off clears the pair, restoring the feature default.
     await applyBindings({
       ctx,
-      settings: plainSettings({ ...ROLES, bindings: { ...ROLES.bindings, compact: { kind: 'off' } } }),
+      settings: plainSettings({ ...ROLES, bindings: { ...ROLES.bindings, compact: { kind: 'off' }, fast: { kind: 'off' } } }),
       capabilities: directory,
       warn: () => undefined,
     })
@@ -119,5 +120,87 @@ describe('role-config function bindings', () => {
       warn: message => { warnings.push(message) },
     })
     expect(warnings).toEqual([])
+  })
+
+  it('uses the unified fast role when a function binding is off', async () => {
+    const ctx = new Context()
+    const writes: Record<string, unknown>[] = []
+    ctx.provide('loader', { entries: () => [compactionEntry()] } as never)
+    ctx.provide('configEditor', {
+      edit: (_entry: never, change: (current: Record<string, unknown>) => Record<string, unknown>) => {
+        writes.push(change(writes.at(-1) ?? {}))
+        return Promise.resolve()
+      },
+    } as never)
+    const settings = plainSettings({
+      ...ROLES,
+      bindings: {
+        compact: { kind: 'off' },
+        sessionTitle: { kind: 'off' },
+        delegateDefault: { kind: 'off' },
+        fast: { kind: 'role', role: 'cheap' },
+      },
+    })
+    await applyBindings({ ctx, settings, capabilities: new CapabilityDirectory(undefined), warn: () => undefined })
+    expect(writes.at(-1)).toEqual({ summarizationProvider: 'a', summarizationModel: 'gone' })
+  })
+
+  it('rewrites a compaction row nested inside an editable preset', async () => {
+    const ctx = new Context()
+    const preset = {
+      options: {
+        id: 'preset-standard',
+        name: '@deepseek-ai/dsh-agent-preset',
+        config: {
+          id: 'standard',
+          plugins: [
+            { id: 'persona', name: '@deepseek-ai/dsh-persona', config: { suffix: 'x' } },
+            {
+              id: 'compaction-basic',
+              name: '@deepseek-ai/dsh-compaction-basic',
+              config: { maxTokens: 4096, nested: { flag: true } },
+            },
+          ],
+        },
+      },
+      fiber: {},
+    }
+    const writes: Array<{ entry: unknown; next: unknown; current: unknown }> = []
+    ctx.provide('loader', { entries: () => [preset] } as never)
+    ctx.provide('configEditor', {
+      entries: () => [preset],
+      edit: (entry: never, change: (current: Record<string, unknown>) => Record<string, unknown>) => {
+        const current = preset.options.config
+        const next = change(current)
+        writes.push({ entry, next, current })
+        return Promise.resolve()
+      },
+    } as never)
+    const settings = plainSettings(ROLES)
+    const rows = findBindableRows(ctx, {
+      key: 'compact',
+      modules: ['@deepseek-ai/dsh-compaction-basic'],
+      fields: ['summarizationProvider', 'summarizationModel'],
+      label: 'context compaction',
+    })
+    expect(rows.map(row => row.id)).toEqual(['preset-standard#compaction-basic'])
+    await applyBindings({ ctx, settings, capabilities: new CapabilityDirectory(undefined), warn: () => undefined })
+    expect(writes).toHaveLength(1)
+    expect(writes[0]?.next).toEqual({
+      id: 'standard',
+      plugins: [
+        { id: 'persona', name: '@deepseek-ai/dsh-persona', config: { suffix: 'x' } },
+        {
+          id: 'compaction-basic',
+          name: '@deepseek-ai/dsh-compaction-basic',
+          config: {
+            maxTokens: 4096,
+            nested: { flag: true },
+            summarizationProvider: 'a',
+            summarizationModel: 'gone',
+          },
+        },
+      ],
+    })
   })
 })

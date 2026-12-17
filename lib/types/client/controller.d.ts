@@ -16,6 +16,10 @@ import type { Bindings, DelegateConfig, Exposure, PoolModel, Role, RoleConfigSet
 import type { RoleConfigProblem } from '../settings.ts';
 /** Settings namespace this page edits (the Loader row id). */
 export declare const ROLE_CONFIG_NS = "role-config";
+/** This package's npm name; the `plugins.row.config` key is derived from it. */
+export declare const PACKAGE_NAME = "@snnh/dsh-role-config";
+/** `plugins.row.config` key: `<package name>#<row id>`. */
+export declare const ROW_CONFIG_KEY = "@snnh/dsh-role-config#role-config";
 /** One catalog row joined with the pool. */
 export interface CatalogRow {
     readonly provider: string;
@@ -91,7 +95,7 @@ export declare class RoleConfigPageController {
     private readonly unsubscribe;
     /**
      * @param scope - the bound `role-config` settings form.
-     * @param ctx - the page plugin's context, whose `remote.session` namespace
+     * @param ctx - the page plugin's context, whose `remote.models` namespace
      * answers the Host model catalog.
      */
     constructor(scope: SettingsFormScope<RoleConfigSettings>, ctx: ClientContext);

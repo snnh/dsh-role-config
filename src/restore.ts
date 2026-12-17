@@ -25,7 +25,9 @@
  */
 
 import type { Context } from '@deepseek-ai/cordis'
-import { OFFICIAL_TOOL_PACKAGE } from './official-tool.ts'
+
+/** The official delegation tool package. */
+export const OFFICIAL_TOOL_PACKAGE = '@deepseek-ai/dsh-tool-subagent'
 
 /**
  * The config-editor face this module needs (a subset of `ctx.configEditor`).

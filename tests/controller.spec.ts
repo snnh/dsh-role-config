@@ -11,6 +11,7 @@
 
 import { describe, expect, it, vi } from 'vitest'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
+import type { ModelCatalog } from '@deepseek-ai/dsh-api-settings-controller/types'
 import type { SettingsFormScope, SettingsFormScopeSnapshot } from '@deepseek-ai/dsh-client-ui-primitives'
 import { RoleConfigPageController } from '../src/client/controller.ts'
 import type { RoleConfigSettings } from '../src/settings.ts'
@@ -50,9 +51,16 @@ function fakeScope(writable = true): {
   }
 }
 
-function hostContext(): ClientContext {
+const EMPTY_CATALOG: ModelCatalog = {
+  default: { provider: 'deepseek', model: 'deepseek-chat' },
+  routableProviders: [],
+  groups: [],
+  failures: [],
+}
+
+function hostContext(catalog: ModelCatalog = EMPTY_CATALOG): ClientContext {
   return {
-    remote: { session: { modelCatalog: () => Promise.resolve({ ok: true, value: { groups: [] } }) } },
+    remote: { models: { catalog: () => Promise.resolve({ ok: true, value: catalog }) } },
   } as unknown as ClientContext
 }
 
@@ -97,6 +105,27 @@ describe('role-config page controller staging', () => {
     expect(form.writes).toBe(1)
     await vi.waitFor(() => {
       expect(face.hooks.roleConfigPage.getSnapshot().saving).toBe(false)
+    })
+    controller.dispose()
+  })
+
+  it('joins the model catalog and flags provider failures', async () => {
+    const form = fakeScope()
+    const controller = new RoleConfigPageController(form.scope, hostContext({
+      ...EMPTY_CATALOG,
+      groups: [{ id: 'deepseek', name: 'DeepSeek', models: [{ id: 'deepseek-chat', name: 'DeepSeek Chat' }] }],
+      failures: [{ id: 'broken', name: 'Broken', message: 'lookup failed' }],
+    }))
+    form.deliver(STORED)
+    await vi.waitFor(() => {
+      const state = controller.inject().hooks.roleConfigPage.getSnapshot()
+      expect(state.catalogStatus).toBe('ready')
+      expect(state.catalogPartial).toBe(true)
+      expect(state.catalog[0]?.rows[0]).toMatchObject({
+        provider: 'deepseek',
+        model: 'deepseek-chat',
+        modelName: 'DeepSeek Chat',
+      })
     })
     controller.dispose()
   })

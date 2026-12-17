@@ -3,9 +3,12 @@ import { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import { createScope } from '@deepseek-ai/dsh-scope'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import { CapabilityDirectory } from '../src/capabilities.ts'
 import { FailoverRegistry } from '../src/failover.ts'
 import { DelegationPlanner } from '../src/plan.ts'
@@ -18,22 +21,28 @@ let counter = 0
 
 /** What one fake child run captured. */
 interface StartedRun {
-  /** Activation label the request carried; the seam owns it, not the request. */
-  label: string
   readonly providerName: string
-  readonly request: Record<string, unknown>
+  readonly label: string
+  readonly name?: string
+  readonly prompt: unknown
+  readonly parent: unknown
+  readonly agentOptions: unknown
+  readonly maxDepth: unknown
+  readonly delivery: string
 }
 
 /** A parent agent: route options plus a session the tool may read. */
 function parentAgent(): Agent {
+  const options = { provider: 'p', model: 'parent-model' }
   return {
     id: 'parent-1',
-    options: { provider: 'a', model: 'parent-model' },
+    options,
+    model: { current: () => options, select: () => undefined },
     session: { requestHeader: () => undefined },
   } as unknown as Agent
 }
 
-/** Mount the real tool runtime over fake subagent and job services. */
+/** Mount the real tool runtime over fake subagent and agent services. */
 async function harness(settings: RoleConfigSettings, options: { jobs?: boolean } = {}): Promise<{
   ctx: Context
   started: StartedRun[]
@@ -43,17 +52,40 @@ async function harness(settings: RoleConfigSettings, options: { jobs?: boolean }
   scopeKey: never
 }> {
   const ctx = new Context()
+  await ctx.plugin(PersistedSessionDataService)
+  await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
+  await ctx.plugin(NativeToolRegistry)
   const started: StartedRun[] = []
   const child = { id: 'child-1' } as unknown as Agent
   ctx.provide('subagents', {
     getProvider: (name: string) => (name === 'spawn' ? { name: 'spawn' } : undefined),
     resolveMaxDepth: () => 1,
-    startActivation: (spec: { provider: string; label: string; request: Record<string, unknown> }) => {
-      started.push({ providerName: spec.provider, label: spec.label, request: spec.request })
+    maxActiveSubagents: 8,
+    startActivation: (spec: {
+      provider: string
+      label: string
+      name?: string
+      prompt: unknown
+      parent: unknown
+      agentOptions?: unknown
+      maxDepth?: unknown
+      delivery: string
+    }) => {
+      started.push({
+        providerName: spec.provider,
+        label: spec.label,
+        ...spec.name === undefined ? {} : { name: spec.name },
+        prompt: spec.prompt,
+        parent: spec.parent,
+        agentOptions: spec.agentOptions,
+        maxDepth: spec.maxDepth,
+        delivery: spec.delivery,
+      })
       return Promise.resolve({
         childId: 'child-1',
+        name: spec.name ?? 'agent-1',
         result: Promise.resolve({ output: [{ type: 'text', text: 'done' }], stopReason: 'completed' }),
         dispose: () => Promise.resolve(),
       })
@@ -68,7 +100,11 @@ async function harness(settings: RoleConfigSettings, options: { jobs?: boolean }
     } as never)
   }
   const planner = new DelegationPlanner(() => settings, new CapabilityDirectory(undefined), undefined, { warn: () => undefined })
-  const failover = new FailoverRegistry({ warn: () => undefined }, () => settings.routing.fallback)
+  const failover = new FailoverRegistry({ warn: () => undefined }, {
+    enabled: () => settings.routing.fallback,
+    isTopLevel: () => false,
+    fallbackRole: () => undefined,
+  })
   const scopeKey = 'agent-scope-1' as never
   const scope = createScope(ctx, scopeKey)
   // Register the way the plugin does: through the agent scope's injected
@@ -121,44 +157,69 @@ const ROLES = {
 }
 
 describe('role-config delegation tool', () => {
-  it('registers under the official name with the official surface plus role and route', async () => {
+  it('registers under the official name with the current activation surface plus role and route', async () => {
     const settings = plainSettings(ROLES)
     const { ctx, scopeKey } = await harness(settings)
-    const schema = ctx.tools.schemas(scopeKey).find(candidate => candidate.name === 'subagent')
+    const schema = ctx.tools.get('subagent', scopeKey)
     expect(schema).toBeDefined()
     const properties = (schema?.parameters as { properties?: Record<string, unknown> }).properties ?? {}
     expect(Object.keys(properties).sort()).toEqual(
-      ['description', 'model', 'prompt', 'provider', 'role', 'run_in_background'].sort(),
+      ['description', 'model', 'name', 'prompt', 'provider', 'reasoning_effort', 'role'].sort(),
     )
   })
 
-  it('starts a role delegation on the chain head and returns the child output', async () => {
+  it('starts a role activation on the chain head and returns the child name', async () => {
     const settings = plainSettings(ROLES)
     const { definition, started, child, failover } = await harness(settings)
     const value = await call(definition, { description: 'tidy docs', prompt: 'tidy the docs', role: 'fast' })
-    expect(value).toEqual({ kind: 'foreground', runId: 'child-1', output: [{ type: 'text', text: 'done' }] })
+    expect(value).toEqual({ kind: 'activation', name: 'agent-1' })
     expect(started).toHaveLength(1)
     expect(started[0]?.providerName).toBe('spawn')
-    expect(started[0]?.request.agentOptions).toEqual({ provider: 'a', model: 'cheap' })
+    expect(started[0]?.agentOptions).toEqual({ provider: 'a', model: 'cheap' })
     expect(started[0]?.label).toBe('tidy docs')
-    expect(started[0]?.request.prompt).toEqual([{ type: 'text', text: 'tidy the docs' }])
-    // The child is tracked for priority failover.
+    expect(started[0]?.prompt).toEqual([{ type: 'text', text: 'tidy the docs' }])
+    expect(started[0]?.delivery).toBe('parent')
+    expect(started[0]?.maxDepth).toBe(1)
+    // The child is tracked for priority failover diagnostics.
     expect(failover.tracks(child)).toBe(true)
   })
 
-  it('starts a direct delegation on the named pool route, without failover tracking', async () => {
+  it('forwards an explicit child name and direct route reasoning effort', async () => {
     const settings = plainSettings(ROLES)
+    const { definition, started } = await harness(settings)
+    const value = await call(definition, {
+      description: 'x',
+      prompt: 'do it',
+      name: 'helper-1',
+      provider: 'a',
+      model: 'fallback',
+      reasoning_effort: 'high',
+    })
+    expect(value).toEqual({ kind: 'activation', name: 'helper-1' })
+    expect(started[0]?.name).toBe('helper-1')
+    expect(started[0]?.agentOptions).toMatchObject({
+      provider: 'a',
+      model: 'fallback',
+      reasoningEffort: 'high',
+    })
+  })
+
+  it('walks the configured fallback role for a direct route', async () => {
+    const settings = plainSettings({
+      ...ROLES,
+      routing: { fallback: true, fallbackRole: 'fast', aiEnabled: false, aiTimeoutMs: 8000 },
+    })
     const { definition, started, child, failover } = await harness(settings)
-    await call(definition, { description: 'x', prompt: 'do it', provider: 'a', model: 'fallback' })
-    expect(started[0]?.request.agentOptions).toEqual({ provider: 'a', model: 'fallback' })
-    expect(failover.tracks(child)).toBe(false)
+    await call(definition, { description: 'x', prompt: 'do it', provider: 'a', model: 'cheap' })
+    expect(started[0]?.agentOptions).toEqual({ provider: 'a', model: 'cheap' })
+    expect(failover.tracks(child)).toBe(true)
   })
 
   it('inherits the parent route when the model names nothing', async () => {
     const settings = plainSettings({ pool: ROLES.pool })
     const { definition, started } = await harness(settings)
     await call(definition, { description: 'x', prompt: 'do it' })
-    expect(started[0]?.request.agentOptions).toBeUndefined()
+    expect(started[0]?.agentOptions).toBeUndefined()
   })
 
   it('refuses a route outside the pool and an unknown role', async () => {
@@ -170,24 +231,17 @@ describe('role-config delegation tool', () => {
       .rejects.toThrow(/unknown role "ghost"/)
   })
 
+  it('refuses reasoning_effort without a direct route', async () => {
+    const settings = plainSettings(ROLES)
+    const { definition } = await harness(settings)
+    await expect(call(definition, { description: 'x', prompt: 'p', role: 'fast', reasoning_effort: 'high' }))
+      .rejects.toThrow(/`reasoning_effort` requires `provider` and `model`/)
+  })
+
   it('refuses a delegation when the configured provider is not registered', async () => {
-    const settings = plainSettings({ ...ROLES, delegate: { provider: 'missing', toolName: 'subagent', enableRunInBackground: true } })
+    const settings = plainSettings({ ...ROLES, delegate: { provider: 'missing', toolName: 'subagent' } })
     const { definition } = await harness(settings)
     await expect(call(definition, { description: 'x', prompt: 'p', role: 'fast' }))
       .rejects.toThrow(/subagent provider "missing" is not registered/)
-  })
-
-  it('runs a background delegation through the job service', async () => {
-    const settings = plainSettings(ROLES)
-    const { definition } = await harness(settings, { jobs: true })
-    const value = await call(definition, { description: 'x', prompt: 'p', role: 'fast', run_in_background: true })
-    expect(value).toEqual({ kind: 'background', jobId: 'job-subagent-parent-1' })
-  })
-
-  it('reports missing background support instead of pretending', async () => {
-    const settings = plainSettings(ROLES)
-    const { definition } = await harness(settings)
-    await expect(call(definition, { description: 'x', prompt: 'p', role: 'fast', run_in_background: true }))
-      .rejects.toThrow(/background jobs unavailable/)
   })
 })

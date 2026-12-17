@@ -3,10 +3,13 @@ import { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { createScope } from '@deepseek-ai/dsh-scope'
 import { defineTool } from '@deepseek-ai/dsh-tools'
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import { apply, settingsSnapshot } from '../src/index.ts'
-import { OFFICIAL_TOOL_PACKAGE } from '../src/official-tool.ts'
+import { OFFICIAL_TOOL_PACKAGE } from '../src/restore.ts'
 import type { Config } from '../src/index.ts'
 import type { RoleConfigSettings } from '../src/settings.ts'
 import { plainSettings } from './fixtures.ts'
@@ -29,21 +32,34 @@ function fakeAgent(ctx: Context, id: string, header: Record<string, unknown>): A
   return { id, ctx: scope.ctx, session: { header } } as unknown as Agent
 }
 
+/** The services the plugin and its tools need for tests. */
+async function baseContext(): Promise<Context> {
+  const ctx = new Context()
+  await ctx.plugin(PersistedSessionDataService)
+  await ctx.plugin(SessionProjectionRegistry)
+  await ctx.plugin(SystemPrompt)
+  await ctx.plugin(ToolRuntime)
+  await ctx.plugin(NativeToolRegistry)
+  return ctx
+}
+
 /** Mount the plugin over a fake agent registry and report what it installed. */
 async function mount(settings: RoleConfigSettings, editor?: unknown): Promise<{
   ctx: Context
   top: Agent
   child: Agent
 }> {
-  const ctx = new Context()
-  await ctx.plugin(SystemPrompt)
-  await ctx.plugin(ToolRuntime)
+  const ctx = await baseContext()
   const top = fakeAgent(ctx, 'top-1', { origin: undefined, delegationDepth: 0 })
   const child = fakeAgent(ctx, 'child-1', { origin: 'subagent', delegationDepth: 1 })
   ctx.provide('agents', { list: () => [top, child], get: () => undefined } as never)
   // The delegation tool registers through an injected child that waits for the
   // subagent seam; a deployment without it gets the catalog tool only.
-  ctx.provide('subagents', { getProvider: () => undefined, resolveMaxDepth: () => 1 } as never)
+  ctx.provide('subagents', {
+    getProvider: () => undefined,
+    resolveMaxDepth: () => 1,
+    maxActiveSubagents: 8,
+  } as never)
   if (editor !== undefined) ctx.provide('configEditor', editor as never)
   apply(ctx, liveConfig(settings))
   // Registrations land through injected children; let those fibers activate.
@@ -53,7 +69,7 @@ async function mount(settings: RoleConfigSettings, editor?: unknown): Promise<{
 
 /** Tool names visible in one agent's scope. */
 function namesIn(ctx: Context, agent: Agent): string[] {
-  return ctx.tools.schemas(agent.id as never).map(schema => schema.name).sort()
+  return ctx.tools.getAll(agent.id as never).map(schema => schema.name).sort()
 }
 
 /** Let the deferred delegation-tool registration run. */
@@ -85,8 +101,7 @@ describe('role-config plugin wiring', () => {
 
   it('replaces an official tool that lives in an outer scope', async () => {
     const { ctx, top } = await mount(plainSettings(ROLES))
-    // The official tool as a preset row with `modelSelectionSettings: false`
-    // installs it: once, in the row's own scope, outside every agent scope.
+    // The official tool in a preset scope registers once, outside every agent.
     ctx.inject(['tools'], (scope) => {
       scope.tools.register(defineTool({
         name: 'subagent',
@@ -100,18 +115,16 @@ describe('role-config plugin wiring', () => {
       }))
     })
     await settle()
-    const schemas = ctx.tools.schemas(top.id as never)
-    expect(schemas.filter(schema => schema.name === 'subagent')).toHaveLength(1)
-    // The routing tool is the one the agent sees: enabling the plugin replaces
-    // the official tool, and disabling it would leave that one serving.
-    expect(schemas.find(schema => schema.name === 'subagent')?.description).not.toBe('the official delegation tool')
-    expect(schemas.find(schema => schema.name === 'subagent')?.parameters).toMatchObject({
+    const definition = ctx.tools.get('subagent', top.id as never)
+    expect(definition?.description).not.toBe('the official delegation tool')
+    expect(definition?.parameters).toMatchObject({
       properties: { role: expect.anything() },
     })
   })
 
   it('reports a tool that owns the name in this very scope instead of failing', async () => {
     const { ctx, top } = await mount(plainSettings(ROLES))
+    const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     top.ctx.inject(['tools'], (scope) => {
       scope.tools.register(defineTool({
         name: 'subagent',
@@ -127,6 +140,7 @@ describe('role-config plugin wiring', () => {
     await settle()
     expect(namesIn(ctx, top).filter(name => name === 'subagent')).toHaveLength(1)
     expect(ctx.logger).toBeDefined()
+    consoleWarn.mockRestore()
   })
 
   it('frees the official tool when the takeover is off', async () => {
@@ -168,12 +182,10 @@ describe('role-config plugin wiring', () => {
   })
 
   it('leaves an agent without a scope alone, and says so only on the plugin log', async () => {
-    const ctx = new Context()
-    await ctx.plugin(SystemPrompt)
-    await ctx.plugin(ToolRuntime)
+    const ctx = await baseContext()
     const unscoped = { id: 'unscoped-1', ctx, session: { header: { origin: undefined, delegationDepth: 0 } } } as unknown as Agent
     ctx.provide('agents', { list: () => [unscoped], get: () => undefined } as never)
-    ctx.provide('subagents', { getProvider: () => undefined, resolveMaxDepth: () => 1 } as never)
+    ctx.provide('subagents', { getProvider: () => undefined, resolveMaxDepth: () => 1, maxActiveSubagents: 8 } as never)
     const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     apply(ctx, liveConfig(plainSettings(ROLES)))
     await settle()

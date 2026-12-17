@@ -9,8 +9,7 @@
 
 import { describe, expect, it, vi } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
-import { OFFICIAL_TOOL_PACKAGE } from '../src/official-tool.ts'
-import { planOfficialToolRestore, restoreOfficialTool } from '../src/restore.ts'
+import { OFFICIAL_TOOL_PACKAGE, planOfficialToolRestore, restoreOfficialTool } from '../src/restore.ts'
 
 /** One official row as a preset composes it. */
 const officialRow = (over: Record<string, unknown> = {}): Record<string, unknown> => ({

@@ -24,6 +24,8 @@
  * @module @snnh/dsh-role-config/restore
  */
 import type { Context } from '@deepseek-ai/cordis';
+/** The official delegation tool package. */
+export declare const OFFICIAL_TOOL_PACKAGE = "@deepseek-ai/dsh-tool-subagent";
 /**
  * The config-editor face this module needs (a subset of `ctx.configEditor`).
  */

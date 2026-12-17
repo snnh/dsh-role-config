@@ -42,7 +42,7 @@ describe('role-config catalog projection', () => {
   })
 
   it('carries configuration problems alongside the catalog', () => {
-    const problems = inspectRoleConfig(plainSettings({ delegate: { provider: '', toolName: 'subagent', enableRunInBackground: true } }))
+    const problems = inspectRoleConfig(plainSettings({ delegate: { provider: '', toolName: 'subagent' } }))
     const view = projectCatalog(settings(), problems)
     expect(view.problems).toEqual(['delegate.provider: the delegation tool needs a subagent provider name'])
     expect(renderCatalog(view)).toContain('Configuration problems the operator should fix:')

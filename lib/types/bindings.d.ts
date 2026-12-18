@@ -2,12 +2,14 @@
  * Function bindings: a harness feature that generates with its own model can
  * follow one of the operator's roles instead of the session's route.
  *
- * The harness exposes no model-role service yet, so the binding writes the
- * feature's own configuration pair (for example `compaction-basic`'s
- * `summarizationProvider` / `summarizationModel`) and keeps it equal to the
- * role's first currently servable member. Turning a binding off clears the
- * pair, which restores the feature's own default: follow the session. When the
- * unified fast role is configured, an explicit off target follows it.
+ * The binding writes the feature's own configuration fields (for example
+ * `compaction-basic`'s `summarizationProvider` / `summarizationModel`,
+ * Timeline's `reportProvider` / `reportModel`, and Auto Review's
+ * `provider` / `model`) and keeps them equal to the role's first currently
+ * servable member. Features that accept an explicit effort receive the role
+ * member's `reasoningEffort` too. Turning a binding off clears the fields,
+ * restoring the feature's own default: follow the session. When the unified
+ * fast role is configured, an explicit off target follows it.
  *
  * Rows can live at the profile root or nested inside an editable preset row;
  * both are rewritten through the configuration editor so validation and
@@ -18,14 +20,18 @@
 import type { Context } from '@deepseek-ai/cordis';
 import type { CapabilityDirectory } from './capabilities.ts';
 import type { BindingTarget, RoleConfigSettings, RouteMember } from './settings.ts';
-/** One bindable feature: the rows it may live on and the pair it writes. */
+/** Keys of the built-in bindings whose rows this plugin writes. */
+export type BindableFeatureKey = 'compact' | 'sessionTitle' | 'timeline' | 'autoReview';
+/** One bindable feature: the rows it may live on and the fields it writes. */
 export interface BindableFeature {
     /** Settings key of this binding. */
-    readonly key: 'compact' | 'sessionTitle';
-    /** Module names that own the pair. */
+    readonly key: BindableFeatureKey;
+    /** Module names that own the configuration pair. */
     readonly modules: readonly string[];
     /** The provider/model field names, in that order. */
     readonly fields: readonly [string, string];
+    /** Optional reasoning-effort field written alongside the pair when supported. */
+    readonly effortField?: string;
     /** One sentence for diagnostics. */
     readonly label: string;
 }
@@ -41,14 +47,15 @@ export interface BindableRow {
     readonly feature: BindableFeature;
     /**
      * Derive the row config after pointing this target at one route, or
-     * clearing the pair when the route is undefined. Returns `current` when the
-     * desired values already hold.
+     * clearing the fields when the route is undefined. Returns `current` when
+     * the desired values already hold.
      * @param current - current raw config the editor supplied.
      * @param provider - desired provider, or undefined to clear the pair.
      * @param model - desired model, or undefined to clear the pair.
+     * @param effort - desired reasoning effort, or undefined to clear it.
      * @returns the next raw config, unchanged when already aligned.
      */
-    apply(current: Record<string, unknown>, provider: string | undefined, model: string | undefined): Record<string, unknown>;
+    apply(current: Record<string, unknown>, provider: string | undefined, model: string | undefined, effort: string | undefined): Record<string, unknown>;
 }
 /**
  * The config editor face this module needs (a subset of `ctx.configEditor`).
@@ -89,7 +96,7 @@ export declare function findBindableRows(ctx: Context, feature: BindableFeature,
  * @param key - function binding key.
  * @returns the effective binding target.
  */
-export declare function effectiveBindingTarget(settings: RoleConfigSettings, key: 'compact' | 'sessionTitle'): BindingTarget;
+export declare function effectiveBindingTarget(settings: RoleConfigSettings, key: BindableFeatureKey): BindingTarget;
 /**
  * The unified fast role, when one is configured explicitly or named `fast`.
  * @param settings - current settings snapshot.
@@ -98,7 +105,7 @@ export declare function effectiveBindingTarget(settings: RoleConfigSettings, key
 export declare function fastBindingTarget(settings: RoleConfigSettings): BindingTarget | undefined;
 /**
  * Resolve the route a binding should write, preferring a member an adapter
- * currently serves.
+ * currently serves and applying its pool route's reasoning effort.
  * @param settings - current settings snapshot.
  * @param capabilities - cached availability of pool routes.
  * @param target - the binding to resolve.
@@ -119,7 +126,7 @@ export declare function resolveFastRoute(settings: RoleConfigSettings, capabilit
 /**
  * Bring every bindable row in line with the live settings.
  *
- * A row is written only when the pair it should carry differs from the pair it
+ * A row is written only when the fields it should carry differ from what it
  * holds, so a steady state costs no reconciliation. A row that is absent, a
  * missing editor, or a failing write is reported and skipped: the feature
  * keeps its own default rather than blocking anything else.

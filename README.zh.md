@@ -13,8 +13,8 @@ description: "dsh 0.3 的角色预设、模型池与统一快速角色：按角�
 - **角色预设。** 模型按配置的角色 id 委派，由操作者的规则决定模型。每个角色带 `id`、`label`、可选的模型可读 `description`、优先级 `chain` 以及有序的 `rules`。模型永远不知道实际服务的是哪个成员。
 - **模型池。** 模型可以直接用 `provider` + `model` 点名的模型，每项带操作者写的 `description`，以及可选的 `label`、`capabilities` 与 `reasoningEffort`。直连路由必须是池内条目。
 - **路由。** 对每个角色，条件规则按顺序求值，然后是可选的 AI 路由模型，最后是链首。规则可测试提示词包含、正则、必需输入模态、最小上下文窗口以及用户声明的能力标签。
-- **回退。** 在主会话上，可恢复的 provider 失败在 provider 自身重试耗尽后，会通过续跑轮次沿配置的回退角色链前进。被委派的子代理在 0.2.0 中不会自动重试，详见[回退行为](#回退行为)。
-- **统一快速角色与功能绑定。** `bindings.fast` 或字面名为 `fast` 的角色是统一快速角色：当上下文压缩与会话标题自己的绑定为关闭时跟随它，其他插件也可通过 Host 服务 `ctx.modelRoles` 解析它。`delegateDefault` 为既未指定角色也未指定路由的委派提供默认角色。
+ - **回退。** 在主会话上，可恢复的 provider 失败在 provider 自身重试耗尽后，会通过续跑轮次沿配置的回退角色链前进。被委派的子代理在 0.2.1 中不会自动重试，详见[回退行为](#回退行为)。
+ - **统一快速角色与功能绑定。** `bindings.fast` 或字面名为 `fast` 的角色是统一快速角色：当上下文压缩、会话标题、Timeline 报告与 Auto Review 自己的绑定为关闭时跟随它，其他插件也可通过 Host 服务 `ctx.modelRoles` 解析它。`delegateDefault` 为既未指定角色也未指定路由的委派提供默认角色。
 - **当前委派协议。** 开启 `exposure.delegateTool` 后，插件在每个 agent 自己的作用域中以 `delegate.toolName`（默认 `subagent`）注册可路由的委派工具，遮蔽外层预设作用域中的同名官方工具，不需要 `modelSelectionSettings` 前置条件。工具立即返回子代理名称，父代理收到完成通知；Agent Team 成员就是普通子代理，同样可以指定角色或模型。
 
 ## 安装
@@ -115,8 +115,10 @@ bundle patch 会插入一行：`id: role-config`，名称为 `@snnh/dsh-role-con
 
 - `compact`：上下文压缩。绑定 `@deepseek-ai/dsh-compaction-basic` 行，写入 `summarizationProvider` 与 `summarizationModel`。
 - `sessionTitle`：会话标题。绑定 `@deepseek-ai/dsh-session-title-first-prompt-llm` 与 `@deepseek-ai/dsh-session-title-all-prompts-llm` 行，写入 `provider` 与 `model`。
+ - `timeline`：Timeline 区间与汇总报告。绑定 `@deepseek-ai/dsh-timeline` 行，写入 `reportProvider`、`reportModel` 与 `reportReasoningEffort`。
+ - `autoReview`：Auto Review 审核。绑定 `@deepseek-ai/dsh-experimental-auto-review` 行，写入 `provider`、`model` 与 `reasoningEffort`。
 - `delegateDefault`：委派既未指定 `role`、也未指定 `provider` + `model` 时使用的角色；`off` 表示让子代理从父代理继承。
-- `fast`：统一快速角色。`bindings.fast` 为 `kind: role` 时优先；否则字面 id 为 `fast` 的角色即快速角色。`compact` 与 `sessionTitle` 在 `kind: off` 且配置了快速角色时跟随快速角色；没有快速角色时会清空 provider/model 对并恢复 harness 默认。`compact` 或 `sessionTitle` 显式设置的 `kind: role` 优先于快速角色。
+ - `fast`：统一快速角色。`bindings.fast` 为 `kind: role` 时优先；否则字面 id 为 `fast` 的角色即快速角色。`compact`、`sessionTitle`、`timeline` 与 `autoReview` 在 `kind: off` 且配置了快速角色时跟随快速角色；没有快速角色时会清空对应字段并恢复功能默认。功能显式设置的 `kind: role` 优先于快速角色。
 
 ### `exposure`
 
@@ -189,7 +191,7 @@ DSH 0.3 在步骤准备时固定 `provider`、`model` 与推理强度，并禁�
 
 ### 已知限制：被委派的子代理
 
-DSH 会立即结算失败的子代理激活，公共 seam 无法在失败的步骤内切换模型。因此 0.2.0 中子代理回退/重试不会自动发生：role-config 只把子代理的规划链记录用于诊断（会记录下一个本应尝试的路由），子代理的失败照常上报。直连池回退链也按同样方式为工具支持的路由做规划与跟踪，但自动续跑目前只对主会话实现。
+DSH 会立即结算失败的子代理激活，公共 seam 无法在失败的步骤内切换模型。因此 0.2.1 中子代理回退/重试不会自动发生：role-config 只把子代理的规划链记录用于诊断（会记录下一个本应尝试的路由），子代理的失败照常上报。直连池回退链也按同样方式为工具支持的路由做规划与跟踪，但自动续跑目前只对主会话实现。
 
 ## 快速角色服务
 
@@ -215,10 +217,12 @@ if (fast !== undefined) {
 
 - `bindings.compact` -> `@deepseek-ai/dsh-compaction-basic` 行：`summarizationProvider`、`summarizationModel`。
 - `bindings.sessionTitle` -> `@deepseek-ai/dsh-session-title-first-prompt-llm` 与 `@deepseek-ai/dsh-session-title-all-prompts-llm` 行：`provider`、`model`。
+ - `bindings.timeline` -> `@deepseek-ai/dsh-timeline` 行：`reportProvider`、`reportModel`、`reportReasoningEffort`。
+ - `bindings.autoReview` -> `@deepseek-ai/dsh-experimental-auto-review` 行：`provider`、`model`、`reasoningEffort`。
 
 行可以位于 profile 层，也可以嵌套在可编辑的预设行中（如出厂 Web profile）；两种都会通过 `configEditor.edit` 重写，校验与协调仍由 Loader 负责。编辑器不接受的行、被禁用的行，或没有已挂载插件实例的行会保持不变。没有配置编辑器时，已配置的绑定会告警，功能保持自身默认。只有 provider/model 对确实不同时才会写入。
 
-限制：这些当前 DSH 功能只接受 provider/model 对，没有独立的推理强度或思考字段，因此 role-config 无法把角色的 `reasoningEffort` 写入其中。功能会对绑定的路由使用自己的推理强度默认值。
+上下文压缩与会话标题只接受 provider/model 对，没有独立的推理强度或思考字段，因此 role-config 不会把角色的 `reasoningEffort` 写入其中。Timeline 报告与 Auto Review 接受显式推理强度字段，会写入解析成员的 `reasoningEffort`；清空绑定时也会清空该字段。
 
 ## 设置页
 
@@ -231,7 +235,7 @@ if (fast !== undefined) {
 - 模型池：从适配器目录挑选模型，编辑显示名、推理强度、描述与能力标签；
 - 角色预设：id、名称、描述、优先级链（从池中添加、调整顺序、移除）以及路由规则（提示词关键词、正则、模态、最小上下文窗口、能力标签、目标成员）；
 - 暴露面与路由：`exposure.listTool`、`exposure.sessionStart`、`exposure.delegateTool`、**恢复官方委派工具**、`routing.fallback`、`routing.fallbackRole` 以及 AI 路由器（启用、provider、模型、超时）；
-- 功能绑定：`compact`、`sessionTitle`、`delegateDefault` 与 `fast`，各自选择关闭或某个角色；
+ - 功能绑定：`compact`、`sessionTitle`、`delegateDefault`、`fast`、`timeline` 与 `autoReview`，各自选择关闭或某个角色；
 - 委派接线：`delegate.provider` 与 `delegate.toolName`。
 
 编辑先暂存在草稿中，保存时以一次带修订号保护的变更写入六个顶层字段（`pool`、`roles`、`bindings`、`exposure`、`routing`、`delegate`）。校验问题会在保存前列出并阻止无效保存；别处修改了设置会报告冲突，而不会覆盖。设置只存在内存中的部署会显示只读提示。
@@ -252,10 +256,10 @@ if (fast !== undefined) {
 
 ## 限制
 
-- **子代理回退不会自动发生。** DSH 会立即结算失败的被委派子代理激活，公共 seam 无法在失败的步骤内切换 `provider`、`model` 或推理强度。0.2.0 中只在诊断层面跟踪子代理的规划链；回退与重试只对主会话生效。
+ - **子代理回退不会自动发生。** DSH 会立即结算失败的被委派子代理激活，公共 seam 无法在失败的步骤内切换 `provider`、`model` 或推理强度。0.2.1 中只在诊断层面跟踪子代理的规划链；回退与重试只对主会话生效。
 - **回退只改变会话选择。** 它不会改变用户或部署默认模型；续跑轮次只为该会话选择另一个模型。
-- **并非所有辅助功能都能绑定。** 当前 DSH 中自带模型配置的功能只通过 `compact` 与 `sessionTitle` 行绑定。没有独立模型配置的功能（例如 translator、auto-review、timeline report）目前无法绑定；可在插件中消费 `ctx.modelRoles`（`resolveFast` / `resolveRole`），或在功能自带插件提供配置时使用其自身配置。
-- **绑定只写 provider/model。** 上下文压缩与会话标题功能没有独立的推理强度或思考设置，因此不会写入绑定角色的 `reasoningEffort`。绑定本身也没有回退；设置或适配器变化时，它们写入首个当前可服务的成员。
+ - **部分辅助功能仍不能绑定。** `compact`、`sessionTitle`、`timeline` 与 `autoReview` 通过可编辑配置行绑定。translator 的付费路由仍固定为原生 `deepseek-flash` 模型，没有通用角色绑定；后续辅助插件可直接消费 `ctx.modelRoles`（`resolveFast` / `resolveRole`）。
+ - **绑定功能本身没有回退。** 设置或适配器变化时，绑定写入首个当前可服务的成员。上下文压缩与会话标题行只接受 provider/model，而 Timeline 与 Auto Review 还会接收绑定成员的 `reasoningEffort`。
 - **绑定需要可编辑的行。** 没有可编辑行的绑定功能会保持自身默认并记录告警；写入需要 Host 的配置编辑器。
 - **UI 词典为 `en` 与 `zh`。** 其他语言回退到英文。
 

@@ -23,6 +23,8 @@ const ROLES = {
     sessionTitle: { kind: 'off' as const },
     delegateDefault: { kind: 'off' as const },
     fast: { kind: 'off' as const },
+    timeline: { kind: 'off' as const },
+    autoReview: { kind: 'off' as const },
   },
 }
 
@@ -139,6 +141,8 @@ describe('role-config function bindings', () => {
         sessionTitle: { kind: 'off' },
         delegateDefault: { kind: 'off' },
         fast: { kind: 'role', role: 'cheap' },
+        timeline: { kind: 'off' },
+        autoReview: { kind: 'off' },
       },
     })
     await applyBindings({ ctx, settings, capabilities: new CapabilityDirectory(undefined), warn: () => undefined })
@@ -202,5 +206,61 @@ describe('role-config function bindings', () => {
         },
       ],
     })
+  })
+
+  it('binds Timeline and Auto Review rows including the resolved reasoning effort, then clears them', async () => {
+    const ctx = new Context()
+    const timelineEntry = {
+      options: { id: 'timeline', name: '@deepseek-ai/dsh-timeline', config: {} },
+      fiber: {},
+    }
+    const autoReviewEntry = {
+      options: { id: 'auto-review', name: '@deepseek-ai/dsh-experimental-auto-review', config: {} },
+      fiber: {},
+    }
+    const configs = new Map<unknown, Record<string, unknown>>([
+      [timelineEntry, {}],
+      [autoReviewEntry, {}],
+    ])
+    ctx.provide('loader', { entries: () => [timelineEntry, autoReviewEntry] } as never)
+    ctx.provide('configEditor', {
+      edit: (entry: never, change: (current: Record<string, unknown>) => Record<string, unknown>) => {
+        const next = change(configs.get(entry) ?? {})
+        configs.set(entry, next)
+        return Promise.resolve()
+      },
+    } as never)
+    const bindings = {
+      compact: { kind: 'off' as const },
+      sessionTitle: { kind: 'off' as const },
+      delegateDefault: { kind: 'off' as const },
+      fast: { kind: 'off' as const },
+      timeline: { kind: 'role' as const, role: 'fast' },
+      autoReview: { kind: 'role' as const, role: 'fast' },
+    }
+    const settings = plainSettings({
+      pool: [{ provider: 'a', model: 'm', description: 'model', reasoningEffort: 'high' }],
+      roles: [{ id: 'fast', label: 'Fast', chain: [{ provider: 'a', model: 'm' }] }],
+      bindings,
+    })
+    await applyBindings({ ctx, settings, capabilities: new CapabilityDirectory(undefined), warn: () => undefined })
+    expect(configs.get(timelineEntry)).toEqual({
+      reportProvider: 'a',
+      reportModel: 'm',
+      reportReasoningEffort: 'high',
+    })
+    expect(configs.get(autoReviewEntry)).toEqual({
+      provider: 'a',
+      model: 'm',
+      reasoningEffort: 'high',
+    })
+    await applyBindings({
+      ctx,
+      settings: plainSettings({ roles: [], bindings: { ...bindings, timeline: { kind: 'off' }, autoReview: { kind: 'off' } } }),
+      capabilities: new CapabilityDirectory(undefined),
+      warn: () => undefined,
+    })
+    expect(configs.get(timelineEntry)).toEqual({})
+    expect(configs.get(autoReviewEntry)).toEqual({})
   })
 })

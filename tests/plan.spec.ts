@@ -218,6 +218,8 @@ describe('role-config delegation planning', () => {
         sessionTitle: { kind: 'off' },
         delegateDefault: { kind: 'role', role: 'fast' },
         fast: { kind: 'off' },
+        timeline: { kind: 'off' },
+        autoReview: { kind: 'off' },
       },
       roles: [
         { id: 'fast', label: 'Fast', chain: [{ provider: 'a', model: 'text-only' }] },

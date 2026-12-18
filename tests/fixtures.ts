@@ -17,6 +17,8 @@ export function plainSettings(over: Partial<RoleConfigSettings> = {}): RoleConfi
       sessionTitle: { kind: 'off' },
       delegateDefault: { kind: 'off' },
       fast: { kind: 'off' },
+      timeline: { kind: 'off' },
+      autoReview: { kind: 'off' },
     },
     exposure: { listTool: true, sessionStart: false, delegateTool: true },
     routing: { fallback: true, aiEnabled: false, aiTimeoutMs: 8000 },

@@ -106,6 +106,10 @@ export interface Bindings {
   readonly delegateDefault: BindingTarget
   /** Unified fast role for auxiliary functions when their own binding is off. */
   readonly fast: BindingTarget
+  /** Timeline interval and rollup report model. */
+  readonly timeline: BindingTarget
+  /** Auto Review reviewer model. */
+  readonly autoReview: BindingTarget
 }
 
 /** What the model may see, and how. */
@@ -223,6 +227,8 @@ export const Config = z.object({
     sessionTitle: bindingTarget.default({ kind: 'off' }),
     delegateDefault: bindingTarget.default({ kind: 'off' }),
     fast: bindingTarget.default({ kind: 'off' }),
+    timeline: bindingTarget.default({ kind: 'off' }),
+    autoReview: bindingTarget.default({ kind: 'off' }),
   }).default({}).volatile(),
   exposure: z.object({
     listTool: z.boolean().default(false),
@@ -361,6 +367,8 @@ export function inspectRoleConfig(settings: RoleConfigSettings): RoleConfigProbl
     [configuredBindings.sessionTitle, 'bindings.sessionTitle'],
     [configuredBindings.delegateDefault, 'bindings.delegateDefault'],
     [configuredBindings.fast, 'bindings.fast'],
+    [configuredBindings.timeline, 'bindings.timeline'],
+    [configuredBindings.autoReview, 'bindings.autoReview'],
   ]
   for (const [binding, path] of bindings) {
     if (binding?.kind !== 'role') continue

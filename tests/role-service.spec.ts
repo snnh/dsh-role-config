@@ -30,6 +30,8 @@ describe('model role service', () => {
         sessionTitle: { kind: 'off' },
         delegateDefault: { kind: 'off' },
         fast: { kind: 'role', role: 'fast' },
+        timeline: { kind: 'off' },
+        autoReview: { kind: 'off' },
       },
     })
     const service = createModelRoleService({ settings: () => settings, capabilities: directory(['a/live']) })

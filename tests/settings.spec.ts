@@ -41,6 +41,7 @@ describe('role-config settings', () => {
     expect(settings.roles.get()).toEqual([])
     expect(settings.bindings.get()).toEqual({
       compact: { kind: 'off' }, sessionTitle: { kind: 'off' }, delegateDefault: { kind: 'off' }, fast: { kind: 'off' },
+      timeline: { kind: 'off' }, autoReview: { kind: 'off' },
     })
     // A deployment that states nothing gets no model-visible surface: the
     // plugin registers its tools only once an operator asks for them.

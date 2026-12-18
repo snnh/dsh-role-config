@@ -1,7 +1,7 @@
 {
   "name": "@snnh/dsh-role-config",
-  "version": "0.2.0",
-  "description": "Role presets, a model pool, fallback, and a unified fast role for dsh 0.3: role-routed delegation and function bindings",
+  "version": "0.2.1",
+  "description": "Role presets, a model pool, fallback, and a unified fast role for dsh 0.3: role-routed delegation and function bindings for compaction, titles, Timeline reports, and Auto Review",
   "license": "MIT",
   "type": "module",
   "repository": {

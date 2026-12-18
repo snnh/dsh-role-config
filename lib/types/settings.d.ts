@@ -98,6 +98,10 @@ export interface Bindings {
     readonly delegateDefault: BindingTarget;
     /** Unified fast role for auxiliary functions when their own binding is off. */
     readonly fast: BindingTarget;
+    /** Timeline interval and rollup report model. */
+    readonly timeline: BindingTarget;
+    /** Auto Review reviewer model. */
+    readonly autoReview: BindingTarget;
 }
 /** What the model may see, and how. */
 export interface Exposure {

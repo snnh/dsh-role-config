@@ -467,6 +467,8 @@ const BINDINGS: readonly { key: keyof Bindings; labelKey: RoleConfigKey }[] = [
   { key: 'sessionTitle', labelKey: 'bindingSessionTitle' },
   { key: 'delegateDefault', labelKey: 'bindingDelegateDefault' },
   { key: 'fast', labelKey: 'bindingFast' },
+  { key: 'timeline', labelKey: 'bindingTimeline' },
+  { key: 'autoReview', labelKey: 'bindingAutoReview' },
 ]
 
 /** Render one route as `provider/model`, appending its reasoning effort when set. */

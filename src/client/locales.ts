@@ -15,7 +15,7 @@ export type RoleConfigKey =
   | 'switchesRestoreOfficial' | 'switchesRestoreHint'
   | 'switchesAi' | 'switchesAiProvider' | 'switchesAiModel' | 'switchesAiTimeout'
   | 'delegateProvider' | 'delegateToolName'
-  | 'bindingCompact' | 'bindingSessionTitle' | 'bindingDelegateDefault' | 'bindingFast' | 'bindingOff'
+  | 'bindingCompact' | 'bindingSessionTitle' | 'bindingDelegateDefault' | 'bindingFast' | 'bindingTimeline' | 'bindingAutoReview' | 'bindingOff'
   | 'save' | 'discard' | 'saving' | 'unavailable' | 'notWritable' | 'conflict' | 'problemTitle'
 
 /** English copy. */
@@ -78,6 +78,8 @@ export const en: Record<RoleConfigKey, string> = {
   bindingSessionTitle: 'Session titles',
   bindingDelegateDefault: 'Default role for a delegation with no role',
   bindingFast: 'Fast role',
+  bindingTimeline: 'Timeline reports',
+  bindingAutoReview: 'Auto Review',
   bindingOff: 'Harness default',
   delegateProvider: 'Subagent provider',
   delegateToolName: 'Delegation tool name',
@@ -148,6 +150,8 @@ export const zh: Record<RoleConfigKey, string> = {
   bindingSessionTitle: '会话标题',
   bindingDelegateDefault: '未指定角色时的默认角色',
   bindingFast: '快速角色',
+  bindingTimeline: 'Timeline 报告',
+  bindingAutoReview: 'Auto Review 审核',
   bindingOff: '按 dsh 默认',
   delegateProvider: '子代理 provider',
   delegateToolName: '委派工具名',

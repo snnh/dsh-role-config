@@ -2,12 +2,14 @@
  * Function bindings: a harness feature that generates with its own model can
  * follow one of the operator's roles instead of the session's route.
  *
- * The harness exposes no model-role service yet, so the binding writes the
- * feature's own configuration pair (for example `compaction-basic`'s
- * `summarizationProvider` / `summarizationModel`) and keeps it equal to the
- * role's first currently servable member. Turning a binding off clears the
- * pair, which restores the feature's own default: follow the session. When the
- * unified fast role is configured, an explicit off target follows it.
+ * The binding writes the feature's own configuration fields (for example
+ * `compaction-basic`'s `summarizationProvider` / `summarizationModel`,
+ * Timeline's `reportProvider` / `reportModel`, and Auto Review's
+ * `provider` / `model`) and keeps them equal to the role's first currently
+ * servable member. Features that accept an explicit effort receive the role
+ * member's `reasoningEffort` too. Turning a binding off clears the fields,
+ * restoring the feature's own default: follow the session. When the unified
+ * fast role is configured, an explicit off target follows it.
  *
  * Rows can live at the profile root or nested inside an editable preset row;
  * both are rewritten through the configuration editor so validation and
@@ -20,16 +22,21 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { CapabilityDirectory } from './capabilities.ts'
 import { fallbackOrder, indexRoles } from './routing.ts'
 import type { BindingTarget, RoleConfigSettings, RouteMember } from './settings.ts'
-import { routeLabel } from './settings.ts'
+import { routeKey, routeLabel } from './settings.ts'
 
-/** One bindable feature: the rows it may live on and the pair it writes. */
+/** Keys of the built-in bindings whose rows this plugin writes. */
+export type BindableFeatureKey = 'compact' | 'sessionTitle' | 'timeline' | 'autoReview'
+
+/** One bindable feature: the rows it may live on and the fields it writes. */
 export interface BindableFeature {
   /** Settings key of this binding. */
-  readonly key: 'compact' | 'sessionTitle'
-  /** Module names that own the pair. */
+  readonly key: BindableFeatureKey
+  /** Module names that own the configuration pair. */
   readonly modules: readonly string[]
   /** The provider/model field names, in that order. */
   readonly fields: readonly [string, string]
+  /** Optional reasoning-effort field written alongside the pair when supported. */
+  readonly effortField?: string
   /** One sentence for diagnostics. */
   readonly label: string
 }
@@ -48,6 +55,20 @@ export const BINDABLE_FEATURES: readonly BindableFeature[] = [
     fields: ['provider', 'model'],
     label: 'session titles',
   },
+  {
+    key: 'timeline',
+    modules: ['@deepseek-ai/dsh-timeline'],
+    fields: ['reportProvider', 'reportModel'],
+    effortField: 'reportReasoningEffort',
+    label: 'timeline reports',
+  },
+  {
+    key: 'autoReview',
+    modules: ['@deepseek-ai/dsh-experimental-auto-review'],
+    fields: ['provider', 'model'],
+    effortField: 'reasoningEffort',
+    label: 'auto review',
+  },
 ]
 
 /** One loader row a binding may write. */
@@ -60,14 +81,20 @@ export interface BindableRow {
   readonly feature: BindableFeature
   /**
    * Derive the row config after pointing this target at one route, or
-   * clearing the pair when the route is undefined. Returns `current` when the
-   * desired values already hold.
+   * clearing the fields when the route is undefined. Returns `current` when
+   * the desired values already hold.
    * @param current - current raw config the editor supplied.
    * @param provider - desired provider, or undefined to clear the pair.
    * @param model - desired model, or undefined to clear the pair.
+   * @param effort - desired reasoning effort, or undefined to clear it.
    * @returns the next raw config, unchanged when already aligned.
    */
-  apply(current: Record<string, unknown>, provider: string | undefined, model: string | undefined): Record<string, unknown>
+  apply(
+    current: Record<string, unknown>,
+    provider: string | undefined,
+    model: string | undefined,
+    effort: string | undefined,
+  ): Record<string, unknown>
 }
 
 /**
@@ -136,25 +163,40 @@ function collectNestedRows(value: unknown, modules: readonly string[], found: Ne
   if (children !== undefined) visitNestedRows(children, modules, found)
 }
 
-/** Whether a nested row's config already carries the desired pair. */
-function pairHolds(config: Record<string, unknown>, fields: readonly [string, string], provider: string | undefined, model: string | undefined): boolean {
-  const [providerField, modelField] = fields
-  return config[providerField] === provider && config[modelField] === model
+/** Whether one field already carries the desired string or an equivalent empty value. */
+function fieldHolds(config: Record<string, unknown>, field: string, desired: string | undefined): boolean {
+  const existing = config[field]
+  if (desired === undefined) return existing === undefined || existing === ''
+  return existing === desired
 }
 
-/** Return one nested row config with the pair set or cleared. */
-function updatePair(
-  config: unknown,
-  fields: readonly [string, string],
+/** Whether a row config already carries the desired provider, model, and effort. */
+function fieldsHold(
+  config: Record<string, unknown>,
+  feature: BindableFeature,
   provider: string | undefined,
   model: string | undefined,
+  effort: string | undefined,
+): boolean {
+  if (!fieldHolds(config, feature.fields[0], provider) || !fieldHolds(config, feature.fields[1], model)) return false
+  if (feature.effortField === undefined) return true
+  return fieldHolds(config, feature.effortField, effort !== undefined && effort.length > 0 ? effort : undefined)
+}
+
+/** Return one row config with the pair and optional effort set or cleared. */
+function updateFields(
+  config: unknown,
+  feature: BindableFeature,
+  provider: string | undefined,
+  model: string | undefined,
+  effort: string | undefined,
 ): unknown {
   const current = typeof config === 'object' && config !== null && !Array.isArray(config)
     ? config as Record<string, unknown>
     : {}
-  if (pairHolds(current, fields, provider, model)) return config
+  if (fieldsHold(current, feature, provider, model, effort)) return config
   const next = { ...current }
-  const [providerField, modelField] = fields
+  const [providerField, modelField] = feature.fields
   if (provider === undefined || model === undefined) {
     delete next[providerField]
     delete next[modelField]
@@ -162,29 +204,30 @@ function updatePair(
     next[providerField] = provider
     next[modelField] = model
   }
+  if (feature.effortField !== undefined) {
+    if (effort === undefined || effort.length === 0) delete next[feature.effortField]
+    else next[feature.effortField] = effort
+  }
   return next
 }
 
-/**
- * Rewrite the nth matching nested row's config inside one outer config value.
- * Unchanged branches keep their identity so the editor can detect no-ops.
- */
+/** Rewrite the nth matching nested row's config inside one outer config value. */
 function rewriteRows(
   rows: readonly unknown[],
-  modules: readonly string[],
+  feature: BindableFeature,
   targetIndex: number,
-  fields: readonly [string, string],
   provider: string | undefined,
   model: string | undefined,
+  effort: string | undefined,
   cursor: { seen: number; changed: boolean },
 ): readonly unknown[] {
   let changed = false
   const nextRows = rows.map((child) => {
     let nextChild = child
-    if (rowMatches(child, modules)) {
+    if (rowMatches(child, feature.modules)) {
       const index = cursor.seen++
       if (index === targetIndex) {
-        const nextConfig = updatePair(child.config, fields, provider, model)
+        const nextConfig = updateFields(child.config, feature, provider, model, effort)
         if (nextConfig !== child.config) {
           nextChild = { ...child, config: nextConfig }
           changed = true
@@ -195,7 +238,7 @@ function rewriteRows(
     if (typeof nextChild === 'object' && nextChild !== null) {
       const childConfig = (nextChild as { config?: unknown }).config
       if (childConfig !== undefined) {
-        const nextConfig = rewriteNested(childConfig, modules, targetIndex, fields, provider, model, cursor)
+        const nextConfig = rewriteNested(childConfig, feature, targetIndex, provider, model, effort, cursor)
         if (nextConfig !== childConfig) {
           nextChild = { ...(nextChild as Record<string, unknown>), config: nextConfig }
           changed = true
@@ -211,16 +254,16 @@ function rewriteRows(
 /** Rewrite the nth matching row inside a nested composition config. */
 function rewriteNested(
   value: unknown,
-  modules: readonly string[],
+  feature: BindableFeature,
   targetIndex: number,
-  fields: readonly [string, string],
   provider: string | undefined,
   model: string | undefined,
+  effort: string | undefined,
   cursor: { seen: number; changed: boolean },
 ): unknown {
   const children = childRows(value)
   if (children === undefined) return value
-  const nextRows = rewriteRows(children, modules, targetIndex, fields, provider, model, cursor)
+  const nextRows = rewriteRows(children, feature, targetIndex, provider, model, effort, cursor)
   if (nextRows === children) return value
   if (Array.isArray(value)) return nextRows
   return { ...(value as Record<string, unknown>), plugins: nextRows }
@@ -233,23 +276,14 @@ function bindableRow(
   feature: BindableFeature,
   target: { nestedIndex?: number; config?: unknown },
 ): BindableRow {
-  const [providerField, modelField] = feature.fields
   if (target.nestedIndex === undefined) {
     return {
       entry,
       id,
       feature,
-      apply(current, provider, model) {
-        if (pairHolds(current, feature.fields, provider, model)) return current
-        const next = { ...current }
-        if (provider === undefined || model === undefined) {
-          delete next[providerField]
-          delete next[modelField]
-        } else {
-          next[providerField] = provider
-          next[modelField] = model
-        }
-        return next
+      apply(current, provider, model, effort) {
+        const next = updateFields(current, feature, provider, model, effort)
+        return next as Record<string, unknown>
       },
     }
   }
@@ -258,9 +292,9 @@ function bindableRow(
     entry,
     id,
     feature,
-    apply(current, provider, model) {
+    apply(current, provider, model, effort) {
       const cursor = { seen: 0, changed: false }
-      const next = rewriteNested(current, feature.modules, nestedIndex, feature.fields, provider, model, cursor)
+      const next = rewriteNested(current, feature, nestedIndex, provider, model, effort, cursor)
       return cursor.changed ? next as Record<string, unknown> : current
     },
   }
@@ -311,7 +345,7 @@ export function findBindableRows(ctx: Context, feature: BindableFeature, editor?
  * @param key - function binding key.
  * @returns the effective binding target.
  */
-export function effectiveBindingTarget(settings: RoleConfigSettings, key: 'compact' | 'sessionTitle'): BindingTarget {
+export function effectiveBindingTarget(settings: RoleConfigSettings, key: BindableFeatureKey): BindingTarget {
   const explicit = settings.bindings[key]
   if (explicit?.kind === 'role') return explicit
   const fast = settings.bindings.fast
@@ -332,7 +366,7 @@ export function fastBindingTarget(settings: RoleConfigSettings): BindingTarget |
 
 /**
  * Resolve the route a binding should write, preferring a member an adapter
- * currently serves.
+ * currently serves and applying its pool route's reasoning effort.
  * @param settings - current settings snapshot.
  * @param capabilities - cached availability of pool routes.
  * @param target - the binding to resolve.
@@ -348,7 +382,11 @@ export function resolveBindingRoute(
   const role = indexRoles(settings).get(target.role ?? '')
   if (role === undefined || role.chain.length === 0) return undefined
   const order = fallbackOrder(role, role.chain[0])
-  return order.find(member => capabilities.available(member)) ?? role.chain[0]
+  const member = order.find(candidate => capabilities.available(candidate)) ?? role.chain[0]
+  if (member === undefined) return undefined
+  const effort = settings.pool.find(entry => routeKey(entry) === routeKey(member))?.reasoningEffort
+    ?? (member.reasoningEffort !== undefined && member.reasoningEffort.length > 0 ? member.reasoningEffort : undefined)
+  return effort === undefined || effort.length === 0 ? member : { ...member, reasoningEffort: effort }
 }
 
 /**
@@ -371,7 +409,7 @@ export function resolveFastRoute(
 /**
  * Bring every bindable row in line with the live settings.
  *
- * A row is written only when the pair it should carry differs from the pair it
+ * A row is written only when the fields it should carry differ from what it
  * holds, so a steady state costs no reconciliation. A row that is absent, a
  * missing editor, or a failing write is reported and skipped: the feature
  * keeps its own default rather than blocking anything else.
@@ -390,8 +428,7 @@ export async function applyBindings(options: {
   const { ctx, settings, capabilities, warn } = options
   const editor = ctx.get('configEditor') as unknown as BindingEditor | undefined
   if (editor === undefined) {
-    if (settings.bindings.compact.kind === 'role' || settings.bindings.sessionTitle.kind === 'role'
-      || settings.bindings.fast.kind === 'role') {
+    if (Object.values(settings.bindings).some(target => target?.kind === 'role')) {
       warn('function bindings need the config editor; the bound features keep their own default')
     }
     return
@@ -401,10 +438,13 @@ export async function applyBindings(options: {
     const route = resolveBindingRoute(settings, capabilities, target)
     const rows = findBindableRows(ctx, feature, editor)
     for (const row of rows) {
-      const desiredProvider = route?.provider
-      const desiredModel = route?.model
       try {
-        await editor.edit(row.entry as never, current => row.apply(current, desiredProvider, desiredModel))
+        await editor.edit(row.entry as never, current => row.apply(
+          current,
+          route?.provider,
+          route?.model,
+          route?.reasoningEffort,
+        ))
       } catch (error: unknown) {
         warn(
           'could not bind %s on row "%s": %s',

@@ -27,7 +27,7 @@ import type {} from '@deepseek-ai/cordis-plugin-loader'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { LlmRuntime } from '@deepseek-ai/dsh-llm'
 import { scopeOf } from '@deepseek-ai/dsh-scope'
-import { applyBindings } from './bindings.ts'
+import { applyBindings, BINDABLE_FEATURES, effectiveBindingTarget } from './bindings.ts'
 import { CapabilityDirectory } from './capabilities.ts'
 import { projectCatalog, renderCatalog } from './catalog.ts'
 import { FailoverRegistry, installFailover } from './failover.ts'
@@ -123,7 +123,9 @@ export function apply(ctx: Context, config: Config): void {
   const syncBindings = (): void => {
     bindingSync = bindingSync.then(async () => {
       const settings = settingsSnapshot(config)
-      await capabilities.prepare(settings)
+      if (BINDABLE_FEATURES.some(feature => effectiveBindingTarget(settings, feature.key).kind === 'role')) {
+        await capabilities.prepare(settings)
+      }
       await applyBindings({ ctx, settings, capabilities, warn })
     }).catch((error: unknown) => {
       warn('function binding sync failed: %s', error)

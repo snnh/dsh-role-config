@@ -13,8 +13,8 @@ A dsh bundle for DeepSeek Harness 0.3 (developed and tested against 0.3.0-rc.3) 
 - **Role presets.** The model delegates with a configured role id and the operator's rules choose the model. Each role carries an `id`, a `label`, an optional `description` the model reads, a priority `chain`, and ordered `rules`. The model never learns which member served it.
 - **Model pool.** Models the model may name directly with `provider` + `model`, each with the operator's `description` and optional `label`, `capabilities`, and `reasoningEffort`. A direct route must be a pool entry.
 - **Routing.** For each role, condition rules run in order, then an optional router model, then the chain head. Rules test prompt substrings, a regular expression, required input modalities, a minimum context window, and user-declared capability tags.
- - **Fallback.** On a top-level session, recoverable provider failures that outlast provider retries advance along the configured fallback role chain through a continuation turn. Delegated children are not retried automatically in 0.2.1; see [Fallback behavior](#fallback-behavior).
- - **Unified fast role and function bindings.** `bindings.fast`, or a role literally named `fast`, is a unified fast role that context compaction, session titles, Timeline reports, and Auto Review follow when their own binding is off, and that other plugins can resolve through the Host service `ctx.modelRoles`. `delegateDefault` gives a role to delegations that name neither a role nor a route.
+- **Fallback.** On a top-level session, recoverable provider failures that outlast provider retries advance along the configured fallback role chain through a continuation turn. Delegated children are not retried automatically in 0.2.1; see [Fallback behavior](#fallback-behavior).
+- **Unified fast role and function bindings.** `bindings.fast`, or a role literally named `fast`, is a unified fast role that context compaction, session titles, Timeline reports, and Auto Review follow when their own binding is off, and that other plugins can resolve through the Host service `ctx.modelRoles`. `delegateDefault` gives a role to delegations that name neither a role nor a route.
 - **Current delegation protocol.** With `exposure.delegateTool` on, the plugin registers its routed delegation tool in every agent's own scope under `delegate.toolName` (default `subagent`), shadowing an official tool of that name in an outer preset scope, with no `modelSelectionSettings` prerequisite. The tool returns the child's name immediately, the parent receives the completion notice, and Agent Team members are normal subagents that accept a role or model the same way.
 
 ## Install
@@ -115,10 +115,10 @@ Each binding is `{ kind: off }` or `{ kind: role, role: "<role id>" }`.
 
 - `compact`: context compaction. Binds `@deepseek-ai/dsh-compaction-basic` rows by writing `summarizationProvider` and `summarizationModel`.
 - `sessionTitle`: session titles. Binds `@deepseek-ai/dsh-session-title-first-prompt-llm` and `@deepseek-ai/dsh-session-title-all-prompts-llm` rows by writing `provider` and `model`.
- - `timeline`: Timeline interval and rollup reports. Binds `@deepseek-ai/dsh-timeline` rows by writing `reportProvider`, `reportModel`, and `reportReasoningEffort`.
- - `autoReview`: Auto Review. Binds `@deepseek-ai/dsh-experimental-auto-review` rows by writing `provider`, `model`, and `reasoningEffort`.
+- `timeline`: Timeline interval and rollup reports. Binds `@deepseek-ai/dsh-timeline` rows by writing `reportProvider`, `reportModel`, and `reportReasoningEffort`.
+- `autoReview`: Auto Review. Binds `@deepseek-ai/dsh-experimental-auto-review` rows by writing `provider`, `model`, and `reasoningEffort`.
 - `delegateDefault`: role used when a delegation names neither `role` nor `provider` + `model`; `off` lets the child inherit from the parent.
- - `fast`: unified fast role. `bindings.fast` with `kind: role` wins; otherwise a role whose id is literally `fast` is the fast role. `compact`, `sessionTitle`, `timeline`, and `autoReview` with `kind: off` follow the fast role when one is configured; with no fast role they clear the configured fields and use the feature default. An explicit `kind: role` on a feature wins over the fast role.
+- `fast`: unified fast role. `bindings.fast` with `kind: role` wins; otherwise a role whose id is literally `fast` is the fast role. `compact`, `sessionTitle`, `timeline`, and `autoReview` with `kind: off` follow the fast role when one is configured; with no fast role they clear the configured fields and use the feature default. An explicit `kind: role` on a feature wins over the fast role.
 
 ### `exposure`
 
@@ -217,10 +217,10 @@ Function bindings use the same resolution. On mount, on `loader/volatile-update`
 
 - `bindings.compact` -> `@deepseek-ai/dsh-compaction-basic` rows: `summarizationProvider`, `summarizationModel`.
 - `bindings.sessionTitle` -> `@deepseek-ai/dsh-session-title-first-prompt-llm` and `@deepseek-ai/dsh-session-title-all-prompts-llm` rows: `provider`, `model`.
- - `bindings.timeline` -> `@deepseek-ai/dsh-timeline` rows: `reportProvider`, `reportModel`, `reportReasoningEffort`.
- - `bindings.autoReview` -> `@deepseek-ai/dsh-experimental-auto-review` rows: `provider`, `model`, `reasoningEffort`.
+- `bindings.timeline` -> `@deepseek-ai/dsh-timeline` rows: `reportProvider`, `reportModel`, `reportReasoningEffort`.
+- `bindings.autoReview` -> `@deepseek-ai/dsh-experimental-auto-review` rows: `provider`, `model`, `reasoningEffort`.
 
-Rows may be profile-level or nested inside an editable preset row (as in the shipped Web profile); both are rewritten through `configEditor.edit`, so validation and reconciliation stay with the Loader. Rows the editor will not accept, disabled rows, or rows without a mounted plugin instance are left alone. Without a configuration editor, configured bindings warn and the features keep their defaults. A write happens only when the provider/model pair differs.
+Rows may be profile-level or nested inside an editable preset row (as in the shipped Web profile); both are rewritten through `configEditor.edit`, so validation and reconciliation stay with the Loader. Rows the editor will not accept, disabled rows (including rows inside a literally disabled group), or rows without a mounted plugin instance are left alone. Without a configuration editor, configured bindings warn and the features keep their defaults. A row is written only when the fields the binding carries (the provider/model pair and, for Timeline and Auto Review, the reasoning effort) differ from what it holds.
 
 Compaction and session titles accept only a provider/model pair and have no independent effort or thinking field, so role-config does not write a role's `reasoningEffort` into them. Timeline reports and Auto Review accept an explicit effort field and receive the resolved member's `reasoningEffort`; clearing the binding also clears that field.
 
@@ -235,7 +235,7 @@ The page edits:
 - the model pool: pick models from the adapter catalog, edit display name, reasoning effort, description, and capability tags;
 - role presets: id, name, description, priority chain (add from pool, reorder, remove), and routing rules (prompt keywords, regex, modalities, minimum context window, capability tags, target member);
 - surfaces and routing: `exposure.listTool`, `exposure.sessionStart`, `exposure.delegateTool`, **Restore the official delegation tool**, `routing.fallback`, `routing.fallbackRole`, and the AI router (enable, provider, model, timeout);
- - function bindings: `compact`, `sessionTitle`, `delegateDefault`, `fast`, `timeline`, and `autoReview`, each off or a role;
+- function bindings: `compact`, `sessionTitle`, `delegateDefault`, `fast`, `timeline`, and `autoReview`, each off or a role;
 - delegation wiring: `delegate.provider` and `delegate.toolName`.
 
 Edits are staged in a draft and saved as one revision-fenced mutation of the six top-level fields (`pool`, `roles`, `bindings`, `exposure`, `routing`, `delegate`). Validation problems are listed before saving and block an invalid save; a settings change from elsewhere is reported as a conflict instead of being overwritten. A deployment whose settings are stored in memory only shows a read-only note.
@@ -256,10 +256,10 @@ A role's chain, its routing rules, and the AI router's answer never reach the de
 
 ## Limits
 
- - **Child fallback is not automatic.** DSH settles a failed delegated child activation immediately, and no public seam can switch `provider`, `model`, or effort inside a failed step. In 0.2.1, child plan chains are tracked for diagnostics only; fallback and retry work on top-level sessions only.
+- **Child fallback is not automatic.** DSH settles a failed delegated child activation immediately, and no public seam can switch `provider`, `model`, or effort inside a failed step. In 0.2.1, child plan chains are tracked for diagnostics only; fallback and retry work on top-level sessions only.
 - **Fallback changes only the session selection.** It never changes the user or deployment default model; the continuation turn selects another model for that session.
- - **Some auxiliary features remain unbound.** `compact`, `sessionTitle`, `timeline`, and `autoReview` are bound through editable config rows. The translator's paid route remains fixed to the native `deepseek-flash` model and has no generic role binding; future auxiliary plugins can consume `ctx.modelRoles` (`resolveFast` / `resolveRole`) directly.
- - **Bound features have no failover of their own.** A binding writes the first currently servable member when settings or adapters change. Compaction and session-title rows accept only provider/model, while Timeline and Auto Review also receive the bound member's `reasoningEffort`.
+- **Some auxiliary features remain unbound.** `compact`, `sessionTitle`, `timeline`, and `autoReview` are bound through editable config rows. The translator's paid route remains fixed to the native `deepseek-flash` model and has no generic role binding; future auxiliary plugins can consume `ctx.modelRoles` (`resolveFast` / `resolveRole`) directly.
+- **Bound features have no failover of their own.** A binding writes the first currently servable member when settings or adapters change. Compaction and session-title rows accept only provider/model, while Timeline and Auto Review also receive the bound member's `reasoningEffort`.
 - **Bindings need editable rows.** A bound feature with no editable row stays on its own default and logs a warning; writes require the Host configuration editor.
 - **UI dictionaries are `en` and `zh`.** Other locales fall back to English.
 

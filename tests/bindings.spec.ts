@@ -54,10 +54,14 @@ describe('role-config function bindings', () => {
   it('writes the resolved route into the feature row and clears it when unbound', async () => {
     const ctx = new Context()
     const writes: Record<string, unknown>[] = []
-    ctx.provide('loader', { entries: () => [compactionEntry()] } as never)
+    const entry = compactionEntry() as { options: { config: Record<string, unknown> } }
+    let state: Record<string, unknown> = {}
+    ctx.provide('loader', { entries: () => [entry] } as never)
     ctx.provide('configEditor', {
       edit: (_entry: never, change: (current: Record<string, unknown>) => Record<string, unknown>) => {
-        writes.push(change(writes.at(-1) ?? {}))
+        state = change(state)
+        entry.options.config = state
+        writes.push(state)
         return Promise.resolve()
       },
     } as never)
@@ -176,6 +180,7 @@ describe('role-config function bindings', () => {
       edit: (entry: never, change: (current: Record<string, unknown>) => Record<string, unknown>) => {
         const current = preset.options.config
         const next = change(current)
+        ;(preset.options as { config: unknown }).config = next
         writes.push({ entry, next, current })
         return Promise.resolve()
       },
@@ -227,6 +232,7 @@ describe('role-config function bindings', () => {
       edit: (entry: never, change: (current: Record<string, unknown>) => Record<string, unknown>) => {
         const next = change(configs.get(entry) ?? {})
         configs.set(entry, next)
+        ;(entry as { options: { config: unknown } }).options.config = next
         return Promise.resolve()
       },
     } as never)
@@ -262,5 +268,82 @@ describe('role-config function bindings', () => {
     })
     expect(configs.get(timelineEntry)).toEqual({})
     expect(configs.get(autoReviewEntry)).toEqual({})
+  })
+
+  it('does not ask the editor to rewrite a row whose binding fields already match', async () => {
+    const ctx = new Context()
+    let edits = 0
+    const timelineEntry = {
+      options: {
+        id: 'timeline',
+        name: '@deepseek-ai/dsh-timeline',
+        config: { reportProvider: 'a', reportModel: 'm', reportReasoningEffort: 'high' },
+      },
+      fiber: {},
+    }
+    ctx.provide('loader', { entries: () => [timelineEntry] } as never)
+    ctx.provide('configEditor', {
+      edit: () => {
+        edits += 1
+        return Promise.resolve()
+      },
+    } as never)
+    const settings = plainSettings({
+      pool: [{ provider: 'a', model: 'm', description: 'model', reasoningEffort: 'high' }],
+      roles: [{ id: 'fast', label: 'Fast', chain: [{ provider: 'a', model: 'm' }] }],
+      bindings: {
+        compact: { kind: 'off' },
+        sessionTitle: { kind: 'off' },
+        delegateDefault: { kind: 'off' },
+        fast: { kind: 'off' },
+        timeline: { kind: 'role', role: 'fast' },
+        autoReview: { kind: 'off' },
+      },
+    })
+    await applyBindings({ ctx, settings, capabilities: new CapabilityDirectory(undefined), warn: () => undefined })
+    expect(edits).toBe(0)
+  })
+
+  it('leaves a feature row inside a literally disabled group alone', async () => {
+    const ctx = new Context()
+    let edits = 0
+    const preset = {
+      options: {
+        id: 'preset-standard',
+        name: '@deepseek-ai/dsh-agent-preset',
+        config: {
+          id: 'standard',
+          plugins: [
+            {
+              id: 'compaction',
+              name: 'cordis:group',
+              disabled: true,
+              config: [
+                { id: 'compaction-basic', name: '@deepseek-ai/dsh-compaction-basic', config: {} },
+              ],
+            },
+          ],
+        },
+      },
+      fiber: {},
+    }
+    ctx.provide('loader', { entries: () => [preset] } as never)
+    ctx.provide('configEditor', {
+      entries: () => [preset],
+      edit: () => {
+        edits += 1
+        return Promise.resolve()
+      },
+    } as never)
+    const settings = plainSettings(ROLES)
+    const rows = findBindableRows(ctx, {
+      key: 'compact',
+      modules: ['@deepseek-ai/dsh-compaction-basic'],
+      fields: ['summarizationProvider', 'summarizationModel'],
+      label: 'context compaction',
+    })
+    expect(rows).toEqual([])
+    await applyBindings({ ctx, settings, capabilities: new CapabilityDirectory(undefined), warn: () => undefined })
+    expect(edits).toBe(0)
   })
 })

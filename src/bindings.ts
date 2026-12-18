@@ -90,11 +90,11 @@ export interface BindableRow {
    * @returns the next raw config, unchanged when already aligned.
    */
   apply(
-    current: Record<string, unknown>,
+    current: unknown,
     provider: string | undefined,
     model: string | undefined,
     effort: string | undefined,
-  ): Record<string, unknown>
+  ): unknown
 }
 
 /**
@@ -135,8 +135,13 @@ function childRows(config: unknown): readonly unknown[] | undefined {
 /** Whether one row is the target module and enabled literally. */
 function rowMatches(row: unknown, modules: readonly string[]): row is { id?: unknown; name: string; disabled?: unknown; config?: unknown } {
   if (typeof row !== 'object' || row === null) return false
-  const candidate = row as { name?: unknown; disabled?: unknown }
-  return typeof candidate.name === 'string' && modules.includes(candidate.name) && candidate.disabled !== true
+  const candidate = row as { name?: unknown }
+  return typeof candidate.name === 'string' && modules.includes(candidate.name) && !rowDisabled(row)
+}
+
+/** Whether a row is literally switched off; expression-valued flags stay unknown. */
+function rowDisabled(row: unknown): boolean {
+  return typeof row === 'object' && row !== null && (row as { disabled?: unknown }).disabled === true
 }
 
 /** Visit every row in a row list and recursively its nested composition. */
@@ -151,7 +156,7 @@ function visitNestedRows(rows: readonly unknown[], modules: readonly string[], f
         config: child.config,
       })
     }
-    if (typeof child === 'object' && child !== null) {
+    if (typeof child === 'object' && child !== null && !rowDisabled(child)) {
       collectNestedRows((child as { config?: unknown }).config, modules, found)
     }
   }
@@ -235,7 +240,7 @@ function rewriteRows(
         }
       }
     }
-    if (typeof nextChild === 'object' && nextChild !== null) {
+    if (typeof nextChild === 'object' && nextChild !== null && !rowDisabled(nextChild)) {
       const childConfig = (nextChild as { config?: unknown }).config
       if (childConfig !== undefined) {
         const nextConfig = rewriteNested(childConfig, feature, targetIndex, provider, model, effort, cursor)
@@ -282,8 +287,7 @@ function bindableRow(
       id,
       feature,
       apply(current, provider, model, effort) {
-        const next = updateFields(current, feature, provider, model, effort)
-        return next as Record<string, unknown>
+        return updateFields(current, feature, provider, model, effort)
       },
     }
   }
@@ -295,7 +299,7 @@ function bindableRow(
     apply(current, provider, model, effort) {
       const cursor = { seen: 0, changed: false }
       const next = rewriteNested(current, feature, nestedIndex, provider, model, effort, cursor)
-      return cursor.changed ? next as Record<string, unknown> : current
+      return cursor.changed ? next : current
     },
   }
 }
@@ -438,13 +442,18 @@ export async function applyBindings(options: {
     const route = resolveBindingRoute(settings, capabilities, target)
     const rows = findBindableRows(ctx, feature, editor)
     for (const row of rows) {
+      const current = (row.entry as { options?: { config?: unknown } } | undefined)?.options?.config
+      if (Object.is(row.apply(current, route?.provider, route?.model, route?.reasoningEffort), current)) continue
       try {
-        await editor.edit(row.entry as never, current => row.apply(
-          current,
-          route?.provider,
-          route?.model,
-          route?.reasoningEffort,
-        ))
+        await editor.edit(row.entry as never, (current) => {
+          const next = row.apply(
+            current,
+            route?.provider,
+            route?.model,
+            route?.reasoningEffort,
+          )
+          return next as Record<string, unknown>
+        })
       } catch (error: unknown) {
         warn(
           'could not bind %s on row "%s": %s',

@@ -81,18 +81,20 @@ export class DelegationPlanner {
    */
   async plan(request: DelegationRequest, signal: AbortSignal): Promise<DelegationPlan> {
     const settings = this.settings()
-    const namedRoute = request.provider !== undefined || request.model !== undefined
-    if (request.role !== undefined && namedRoute) {
+    const roleId = nonEmpty(request.role)
+    const providerId = nonEmpty(request.provider)
+    const modelId = nonEmpty(request.model)
+    const requestedEffort = nonEmpty(request.reasoningEffort)
+    const namedRoute = providerId !== undefined || modelId !== undefined
+    if (roleId !== undefined && namedRoute) {
       throw new Error('pass either `role` or `provider` + `model`, not both')
     }
     if (namedRoute) {
-      if (request.provider === undefined || request.model === undefined) {
+      if (providerId === undefined || modelId === undefined) {
         throw new Error('`provider` and `model` must be supplied together')
       }
-      const base: RouteMember = { provider: request.provider, model: request.model }
-      const effort = request.reasoningEffort !== undefined && request.reasoningEffort.length > 0
-        ? request.reasoningEffort
-        : poolEntryOf(settings, base)?.reasoningEffort
+      const base: RouteMember = { provider: providerId, model: modelId }
+      const effort = requestedEffort ?? poolEntryOf(settings, base)?.reasoningEffort
       const route: RouteMember = effort === undefined || effort.length === 0
         ? base
         : { ...base, reasoningEffort: effort }
@@ -102,11 +104,11 @@ export class DelegationPlanner {
       return { route, chain: this.directChain(settings, route), source: 'direct' }
     }
 
-    if (request.reasoningEffort !== undefined && request.reasoningEffort.length > 0) {
+    if (requestedEffort !== undefined) {
       throw new Error('`reasoning_effort` requires `provider` and `model`')
     }
 
-    const requestedRole = request.role
+    const requestedRole = roleId
       ?? (settings.bindings.delegateDefault.kind === 'role' ? settings.bindings.delegateDefault.role : undefined)
     if (requestedRole === undefined || requestedRole.length === 0) {
       return { chain: [], source: 'inherit' }
@@ -198,4 +200,9 @@ export class DelegationPlanner {
       }
     })
   }
+}
+
+/** Treat an empty optional tool argument as omitted, as models often send `""`. */
+function nonEmpty(value: string | undefined): string | undefined {
+  return value !== undefined && value.length > 0 ? value : undefined
 }

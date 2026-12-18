@@ -55,7 +55,7 @@ export interface BindableRow {
      * @param effort - desired reasoning effort, or undefined to clear it.
      * @returns the next raw config, unchanged when already aligned.
      */
-    apply(current: Record<string, unknown>, provider: string | undefined, model: string | undefined, effort: string | undefined): Record<string, unknown>;
+    apply(current: unknown, provider: string | undefined, model: string | undefined, effort: string | undefined): unknown;
 }
 /**
  * The config editor face this module needs (a subset of `ctx.configEditor`).

@@ -235,6 +235,27 @@ describe('role-config delegation planning', () => {
     expect(plan).toEqual({ chain: [], source: 'inherit' })
   })
 
+  it('treats empty model-facing fields as omitted', async () => {
+    const settings = plainSettings({
+      pool: POOL,
+      bindings: {
+        compact: { kind: 'off' },
+        sessionTitle: { kind: 'off' },
+        delegateDefault: { kind: 'role', role: 'fast' },
+        fast: { kind: 'off' },
+        timeline: { kind: 'off' },
+        autoReview: { kind: 'off' },
+      },
+      roles: [{ id: 'fast', label: 'Fast', chain: [{ provider: 'a', model: 'text-only' }] }],
+    })
+    const planner = plannerFor(settings)
+    const plan = await planner.plan({ prompt: 'x', role: '', provider: '', model: '', reasoningEffort: '' }, SIGNAL)
+    expect(plan.role).toBe('fast')
+    expect(plan.route).toEqual({ provider: 'a', model: 'text-only' })
+    await expect(planner.plan({ prompt: 'x', provider: '', model: 'vision' }, SIGNAL))
+      .rejects.toThrow(/`provider` and `model` must be supplied together/)
+  })
+
   it('reports an unknown role and an empty role', async () => {
     const settings = plainSettings({
       roles: [

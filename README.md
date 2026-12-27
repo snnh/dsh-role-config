@@ -114,7 +114,7 @@ Role presets the delegation tool accepts by id.
 Each binding is `{ kind: off }` or `{ kind: role, role: "<role id>" }`.
 
 - `compact`: context compaction. Binds `@deepseek-ai/dsh-compaction-basic` rows by writing `summarizationProvider` and `summarizationModel`.
-- `sessionTitle`: session titles. Binds the `auxiliary-model-session-title` row (`@deepseek-ai/dsh-auxiliary-model/slot`) by writing `model` and `reasoningEffort`.
+- `sessionTitle`: session titles. Requires the base bundle's `auxiliary-model-*` preference rows. Binds the `auxiliary-model-session-title` row (`@deepseek-ai/dsh-auxiliary-model/slot`) by writing `model` and `reasoningEffort`.
 - `timeline`: Timeline interval and rollup reports. Binds the `auxiliary-model-timeline-report` row (`@deepseek-ai/dsh-auxiliary-model/slot`) by writing `model` and `reasoningEffort`.
 - `autoReview`: Auto Review. Binds the `auxiliary-model-auto-review` row (`@deepseek-ai/dsh-auxiliary-model/slot`) by writing `model` and `reasoningEffort`.
 - `delegateDefault`: role used when a delegation names neither `role` nor `provider` + `model`; `off` lets the child inherit from the parent.

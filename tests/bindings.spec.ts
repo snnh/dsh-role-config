@@ -347,6 +347,56 @@ describe('role-config function bindings', () => {
     expect(edits).toBe(0)
   })
 
+  it('preserves operator auxiliary model strings and independent effort when unbound or unset', async () => {
+    const ctx = new Context()
+    const timelineEntry = {
+      options: {
+        id: 'auxiliary-model-timeline-report',
+        name: '@deepseek-ai/dsh-auxiliary-model/slot',
+        config: { model: 'primary', reasoningEffort: 'high' },
+      },
+      fiber: {},
+    }
+    ctx.provide('loader', { entries: () => [timelineEntry] } as never)
+    ctx.provide('configEditor', {
+      edit: (entry: never, change: (current: Record<string, unknown>) => Record<string, unknown>) => {
+        const next = change((entry as { options: { config: Record<string, unknown> } }).options.config)
+        ;(entry as { options: { config: unknown } }).options.config = next
+        return Promise.resolve()
+      },
+    } as never)
+    await applyBindings({
+      ctx,
+      settings: plainSettings({}),
+      capabilities: new CapabilityDirectory(undefined),
+      warn: () => undefined,
+    })
+    expect(timelineEntry.options.config).toEqual({ model: 'primary', reasoningEffort: 'high' })
+
+    const bindings = {
+      compact: { kind: 'off' as const },
+      sessionTitle: { kind: 'off' as const },
+      delegateDefault: { kind: 'off' as const },
+      fast: { kind: 'off' as const },
+      timeline: { kind: 'role' as const, role: 'cheap' },
+      autoReview: { kind: 'off' as const },
+    }
+    await applyBindings({
+      ctx,
+      settings: plainSettings({
+        pool: [{ provider: 'a', model: 'm', description: 'model' }],
+        roles: [{ id: 'cheap', label: 'Cheap', chain: [{ provider: 'a', model: 'm' }] }],
+        bindings,
+      }),
+      capabilities: new CapabilityDirectory(undefined),
+      warn: () => undefined,
+    })
+    expect(timelineEntry.options.config).toEqual({
+      model: { provider: 'a', model: 'm' },
+      reasoningEffort: 'high',
+    })
+  })
+
   it('leaves a feature row inside a literally disabled group alone', async () => {
     const ctx = new Context()
     let edits = 0

@@ -1,5 +1,5 @@
 /**
- * Fallback for model requests on DSH 0.3.
+ * Fallback for model requests on DSH 0.4.
  *
  * DSH fixes `provider`, `model`, and reasoning effort when a step begins; a
  * plugin cannot change them inside a failed step's retry, and a failed child
@@ -251,7 +251,7 @@ export class FailoverRegistry {
     }
     state.index += 1
     this.logger.warn(
-      'role "%s" failed on %s; a delegated child cannot switch models inside one failed step on DSH 0.3, '
+      'role "%s" failed on %s; a delegated child cannot switch models inside one failed step on DSH 0.4, '
         + 'so the failure stands (next candidate would be %s)',
       state.role ?? '(unknown)',
       previous === undefined ? '(unknown)' : routeLabel(previous),

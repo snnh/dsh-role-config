@@ -197,7 +197,10 @@ function auxiliaryModelHolds(
   model: string | undefined,
 ): boolean {
   const existing = config.model
-  if (provider === undefined || model === undefined) return existing === undefined
+  if (provider === undefined || model === undefined) {
+    // A string model is an operator choice ('primary'/'auxiliary'), not a bound route.
+    return existing === undefined || typeof existing === 'string'
+  }
   if (typeof existing !== 'object' || existing === null || Array.isArray(existing)) return false
   const route = existing as Record<string, unknown>
   return route.provider === provider && route.model === model
@@ -213,6 +216,9 @@ function fieldsHold(
 ): boolean {
   if ((feature.configShape ?? 'provider-model') === 'auxiliary-slot') {
     if (!auxiliaryModelHolds(config, provider, model)) return false
+    if (provider === undefined || model === undefined) return true
+    if (feature.effortField === undefined || effort === undefined || effort.length === 0) return true
+    return fieldHolds(config, feature.effortField, effort)
   } else {
     const fields = feature.fields
     /* v8 ignore next -- built-in provider-model features always declare their fields. */
@@ -237,8 +243,16 @@ function updateFields(
   if (fieldsHold(current, feature, provider, model, effort)) return config
   const next = { ...current }
   if ((feature.configShape ?? 'provider-model') === 'auxiliary-slot') {
-    if (provider === undefined || model === undefined) delete next.model
-    else next.model = { provider, model }
+    if (provider === undefined || model === undefined) {
+      delete next.model
+      if (feature.effortField !== undefined) delete next[feature.effortField]
+    } else {
+      next.model = { provider, model }
+      if (feature.effortField !== undefined && effort !== undefined && effort.length > 0) {
+        next[feature.effortField] = effort
+      }
+    }
+    return next
   } else {
     const fields = feature.fields
     /* v8 ignore next -- built-in provider-model features always declare their fields. */

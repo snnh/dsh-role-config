@@ -114,7 +114,7 @@ bundle patch 会插入一行：`id: role-config`，名称为 `@snnh/dsh-role-con
 每个绑定是 `{ kind: off }` 或 `{ kind: role, role: "<role id>" }`。
 
 - `compact`：上下文压缩。绑定 `@deepseek-ai/dsh-compaction-basic` 行，写入 `summarizationProvider` 与 `summarizationModel`。
-- `sessionTitle`：会话标题。绑定 `auxiliary-model-session-title` 行（`@deepseek-ai/dsh-auxiliary-model/slot`），写入 `model` 与 `reasoningEffort`。
+- `sessionTitle`：会话标题。需要 base bundle 提供的 `auxiliary-model-*` 偏好行。绑定 `auxiliary-model-session-title` 行（`@deepseek-ai/dsh-auxiliary-model/slot`），写入 `model` 与 `reasoningEffort`。
 - `timeline`：Timeline 区间与汇总报告。绑定 `auxiliary-model-timeline-report` 行（`@deepseek-ai/dsh-auxiliary-model/slot`），写入 `model` 与 `reasoningEffort`。
 - `autoReview`：Auto Review 审核。绑定 `auxiliary-model-auto-review` 行（`@deepseek-ai/dsh-auxiliary-model/slot`），写入 `model` 与 `reasoningEffort`。
 - `delegateDefault`：委派既未指定 `role`、也未指定 `provider` + `model` 时使用的角色；`off` 表示让子代理从父代理继承。
@@ -174,7 +174,7 @@ Agent Team 成员是通过同一工具启动的普通子代理，因此同样接
 
 回退由 `routing.fallback` 与 `routing.fallbackRole` 控制。只有可恢复失败才符合条件：失败码为 `RATE_LIMIT`、`SERVER`、`TIMEOUT`、`TRANSPORT` 或 `STREAM_CLOSED`，或 HTTP 状态为 408、429、5xx。`AUTH`、`QUOTA`、`ACCOUNT_QUOTA`、`INVALID_REQUEST`、上下文窗口错误、图片错误以及其他 4xx 失败会固定路由并让原失败照常上报。
 
-回退只在 provider 重试耗尽后执行。插件在 `agent/request-error` 瀑布流中位于下游监听器（如 provider 重试策略与图片卸载）之后；如果有下游监听器接管了失败，或失败不可恢复，role-config 不做任何事。
+回退只在 provider 重试耗尽后执行。插件在 `agent/request-finish` 瀑布流中位于下游监听器（如 provider 重试策略与图片卸载）之后；如果有下游监听器接管了失败，或失败不可恢复，role-config 不做任何事。
 
 DSH 在步骤准备时固定 `provider`、`model` 与推理强度，并禁止在 `agent/request` 中修改它们。因此在主会话（`origin !== "subagent"` 且委派深度为 0）上，回退通过启动一个续跑轮次实现：
 

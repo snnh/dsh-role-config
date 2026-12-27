@@ -1,5 +1,5 @@
 /**
- * Fallback for model requests on DSH 0.3.
+ * Fallback for model requests on DSH 0.4.
  *
  * DSH fixes `provider`, `model`, and reasoning effort when a step begins; a
  * plugin cannot change them inside a failed step's retry, and a failed child

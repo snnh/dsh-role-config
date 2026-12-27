@@ -3,13 +3,13 @@
  * follow one of the operator's roles instead of the session's route.
  *
  * The binding writes the feature's own configuration fields (for example
- * `compaction-basic`'s `summarizationProvider` / `summarizationModel`,
- * Timeline's `reportProvider` / `reportModel`, and Auto Review's
- * `provider` / `model`) and keeps them equal to the role's first currently
+ * `compaction-basic`'s `summarizationProvider` / `summarizationModel`) or the
+ * shared `auxiliary-model-<task>` preference rows (`model`, optionally
+ * `reasoningEffort`) and keeps them equal to the role's first currently
  * servable member. Features that accept an explicit effort receive the role
  * member's `reasoningEffort` too. Turning a binding off clears the fields,
- * restoring the feature's own default: follow the session. When the unified
- * fast role is configured, an explicit off target follows it.
+ * restoring the feature's own default. When the unified fast role is
+ * configured, an explicit off target follows it.
  *
  * Rows can live at the profile root or nested inside an editable preset row;
  * both are rewritten through the configuration editor so validation and
@@ -27,15 +27,22 @@ import { routeKey, routeLabel } from './settings.ts'
 /** Keys of the built-in bindings whose rows this plugin writes. */
 export type BindableFeatureKey = 'compact' | 'sessionTitle' | 'timeline' | 'autoReview'
 
+/** How a bindable row stores its selected route. */
+export type BindableConfigShape = 'provider-model' | 'auxiliary-slot'
+
 /** One bindable feature: the rows it may live on and the fields it writes. */
 export interface BindableFeature {
   /** Settings key of this binding. */
   readonly key: BindableFeatureKey
-  /** Module names that own the configuration pair. */
+  /** Module names that own the configuration row. */
   readonly modules: readonly string[]
-  /** The provider/model field names, in that order. */
-  readonly fields: readonly [string, string]
-  /** Optional reasoning-effort field written alongside the pair when supported. */
+  /** Exact row id when one module hosts several independent preferences. */
+  readonly rowId?: string
+  /** Storage shape; omitted means separate provider and model fields. */
+  readonly configShape?: BindableConfigShape
+  /** Provider/model field names for the provider-model shape, in that order. */
+  readonly fields?: readonly [string, string]
+  /** Optional reasoning-effort field written alongside the route when supported. */
   readonly effortField?: string
   /** One sentence for diagnostics. */
   readonly label: string
@@ -51,21 +58,25 @@ export const BINDABLE_FEATURES: readonly BindableFeature[] = [
   },
   {
     key: 'sessionTitle',
-    modules: ['@deepseek-ai/dsh-session-title-first-prompt-llm', '@deepseek-ai/dsh-session-title-all-prompts-llm'],
-    fields: ['provider', 'model'],
+    modules: ['@deepseek-ai/dsh-auxiliary-model/slot'],
+    rowId: 'auxiliary-model-session-title',
+    configShape: 'auxiliary-slot',
+    effortField: 'reasoningEffort',
     label: 'session titles',
   },
   {
     key: 'timeline',
-    modules: ['@deepseek-ai/dsh-timeline'],
-    fields: ['reportProvider', 'reportModel'],
-    effortField: 'reportReasoningEffort',
+    modules: ['@deepseek-ai/dsh-auxiliary-model/slot'],
+    rowId: 'auxiliary-model-timeline-report',
+    configShape: 'auxiliary-slot',
+    effortField: 'reasoningEffort',
     label: 'timeline reports',
   },
   {
     key: 'autoReview',
-    modules: ['@deepseek-ai/dsh-experimental-auto-review'],
-    fields: ['provider', 'model'],
+    modules: ['@deepseek-ai/dsh-auxiliary-model/slot'],
+    rowId: 'auxiliary-model-auto-review',
+    configShape: 'auxiliary-slot',
     effortField: 'reasoningEffort',
     label: 'auto review',
   },
@@ -133,10 +144,14 @@ function childRows(config: unknown): readonly unknown[] | undefined {
 }
 
 /** Whether one row is the target module and enabled literally. */
-function rowMatches(row: unknown, modules: readonly string[]): row is { id?: unknown; name: string; disabled?: unknown; config?: unknown } {
+function rowMatches(
+  row: unknown,
+  feature: BindableFeature,
+): row is { id?: unknown; name: string; disabled?: unknown; config?: unknown } {
   if (typeof row !== 'object' || row === null) return false
-  const candidate = row as { name?: unknown }
-  return typeof candidate.name === 'string' && modules.includes(candidate.name) && !rowDisabled(row)
+  const candidate = row as { id?: unknown; name?: unknown }
+  if (typeof candidate.name !== 'string' || !feature.modules.includes(candidate.name) || rowDisabled(row)) return false
+  return feature.rowId === undefined || candidate.id === feature.rowId
 }
 
 /** Whether a row is literally switched off; expression-valued flags stay unknown. */
@@ -145,9 +160,9 @@ function rowDisabled(row: unknown): boolean {
 }
 
 /** Visit every row in a row list and recursively its nested composition. */
-function visitNestedRows(rows: readonly unknown[], modules: readonly string[], found: NestedMatch[]): void {
+function visitNestedRows(rows: readonly unknown[], feature: BindableFeature, found: NestedMatch[]): void {
   for (const child of rows) {
-    if (rowMatches(child, modules)) {
+    if (rowMatches(child, feature)) {
       found.push({
         index: found.length,
         id: typeof child.id === 'string' ? child.id : child.name,
@@ -157,15 +172,15 @@ function visitNestedRows(rows: readonly unknown[], modules: readonly string[], f
       })
     }
     if (typeof child === 'object' && child !== null && !rowDisabled(child)) {
-      collectNestedRows((child as { config?: unknown }).config, modules, found)
+      collectNestedRows((child as { config?: unknown }).config, feature, found)
     }
   }
 }
 
 /** Collect every matching nested row in a parent's config, in traversal order. */
-function collectNestedRows(value: unknown, modules: readonly string[], found: NestedMatch[]): void {
+function collectNestedRows(value: unknown, feature: BindableFeature, found: NestedMatch[]): void {
   const children = childRows(value)
-  if (children !== undefined) visitNestedRows(children, modules, found)
+  if (children !== undefined) visitNestedRows(children, feature, found)
 }
 
 /** Whether one field already carries the desired string or an equivalent empty value. */
@@ -173,6 +188,19 @@ function fieldHolds(config: Record<string, unknown>, field: string, desired: str
   const existing = config[field]
   if (desired === undefined) return existing === undefined || existing === ''
   return existing === desired
+}
+
+/** Whether the auxiliary-slot `model` value already selects the desired provider and model. */
+function auxiliaryModelHolds(
+  config: Record<string, unknown>,
+  provider: string | undefined,
+  model: string | undefined,
+): boolean {
+  const existing = config.model
+  if (provider === undefined || model === undefined) return existing === undefined
+  if (typeof existing !== 'object' || existing === null || Array.isArray(existing)) return false
+  const route = existing as Record<string, unknown>
+  return route.provider === provider && route.model === model
 }
 
 /** Whether a row config already carries the desired provider, model, and effort. */
@@ -183,12 +211,19 @@ function fieldsHold(
   model: string | undefined,
   effort: string | undefined,
 ): boolean {
-  if (!fieldHolds(config, feature.fields[0], provider) || !fieldHolds(config, feature.fields[1], model)) return false
+  if ((feature.configShape ?? 'provider-model') === 'auxiliary-slot') {
+    if (!auxiliaryModelHolds(config, provider, model)) return false
+  } else {
+    const fields = feature.fields
+    /* v8 ignore next -- built-in provider-model features always declare their fields. */
+    if (fields === undefined) return false
+    if (!fieldHolds(config, fields[0], provider) || !fieldHolds(config, fields[1], model)) return false
+  }
   if (feature.effortField === undefined) return true
   return fieldHolds(config, feature.effortField, effort !== undefined && effort.length > 0 ? effort : undefined)
 }
 
-/** Return one row config with the pair and optional effort set or cleared. */
+/** Return one row config with the route and optional effort set or cleared. */
 function updateFields(
   config: unknown,
   feature: BindableFeature,
@@ -201,13 +236,21 @@ function updateFields(
     : {}
   if (fieldsHold(current, feature, provider, model, effort)) return config
   const next = { ...current }
-  const [providerField, modelField] = feature.fields
-  if (provider === undefined || model === undefined) {
-    delete next[providerField]
-    delete next[modelField]
+  if ((feature.configShape ?? 'provider-model') === 'auxiliary-slot') {
+    if (provider === undefined || model === undefined) delete next.model
+    else next.model = { provider, model }
   } else {
-    next[providerField] = provider
-    next[modelField] = model
+    const fields = feature.fields
+    /* v8 ignore next -- built-in provider-model features always declare their fields. */
+    if (fields === undefined) return current
+    const [providerField, modelField] = fields
+    if (provider === undefined || model === undefined) {
+      delete next[providerField]
+      delete next[modelField]
+    } else {
+      next[providerField] = provider
+      next[modelField] = model
+    }
   }
   if (feature.effortField !== undefined) {
     if (effort === undefined || effort.length === 0) delete next[feature.effortField]
@@ -229,7 +272,7 @@ function rewriteRows(
   let changed = false
   const nextRows = rows.map((child) => {
     let nextChild = child
-    if (rowMatches(child, feature.modules)) {
+    if (rowMatches(child, feature)) {
       const index = cursor.seen++
       if (index === targetIndex) {
         const nextConfig = updateFields(child.config, feature, provider, model, effort)
@@ -330,11 +373,12 @@ export function findBindableRows(ctx: Context, feature: BindableFeature, editor?
     if (options === undefined) continue
     if (manifest.fiber === undefined) continue
     const rowId = typeof options.id === 'string' ? options.id : (typeof options.name === 'string' ? options.name : '(unnamed)')
-    if (typeof options.name === 'string' && feature.modules.includes(options.name)) {
+    if (typeof options.name === 'string' && feature.modules.includes(options.name)
+      && (feature.rowId === undefined || options.id === feature.rowId)) {
       rows.push(bindableRow(entry, rowId, feature, { config: options.config }))
     }
     const nested: NestedMatch[] = []
-    collectNestedRows(options.config, feature.modules, nested)
+    collectNestedRows(options.config, feature, nested)
     for (const item of nested) {
       rows.push(bindableRow(entry, `${rowId}#${item.id}`, feature, { nestedIndex: item.index, config: item.config }))
     }

@@ -137,7 +137,7 @@ export declare class FailoverRegistry {
 /**
  * Install the fallback listeners.
  *
- * Downstream request-error listeners (provider retry policy, image offload)
+ * Downstream request-finish listeners (provider retry policy, image offload)
  * run first; fallback acts only when nobody owns the failure. A prepared
  * continuation is selected and submitted on the agent's idle transition, so
  * the failed turn settles normally before the new turn starts.

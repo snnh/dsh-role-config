@@ -297,7 +297,7 @@ function failedRouteOf(agent: Agent, provider: string): RouteMember | undefined 
 /**
  * Install the fallback listeners.
  *
- * Downstream request-error listeners (provider retry policy, image offload)
+ * Downstream request-finish listeners (provider retry policy, image offload)
  * run first; fallback acts only when nobody owns the failure. A prepared
  * continuation is selected and submitted on the agent's idle transition, so
  * the failed turn settles normally before the new turn starts.
@@ -311,13 +311,15 @@ export function installFailover(ctx: Context, registry: FailoverRegistry): void 
     return next()
   })
 
-  ctx.on('agent/request-error', async (payload, next) => {
+  ctx.on('agent/request-finish', async (payload, next) => {
     const downstream = await next()
     if (downstream !== undefined) return downstream
-    if (!isFallbackFailure(payload.failure)) return undefined
-    const failed = failedRouteOf(payload.agent, payload.provider)
+    const { reason } = payload
+    if (reason.kind !== 'error' && reason.kind !== 'aborted') return undefined
+    if (!isFallbackFailure(reason.failure)) return undefined
+    const failed = failedRouteOf(payload.agent, payload.config.provider)
     if (failed === undefined) return undefined
-    registry.registerFailure(payload.agent, failed, payload.failure)
+    registry.registerFailure(payload.agent, failed, reason.failure)
     return undefined
   })
 

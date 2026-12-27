@@ -3,13 +3,13 @@
  * follow one of the operator's roles instead of the session's route.
  *
  * The binding writes the feature's own configuration fields (for example
- * `compaction-basic`'s `summarizationProvider` / `summarizationModel`,
- * Timeline's `reportProvider` / `reportModel`, and Auto Review's
- * `provider` / `model`) and keeps them equal to the role's first currently
+ * `compaction-basic`'s `summarizationProvider` / `summarizationModel`) or the
+ * shared `auxiliary-model-<task>` preference rows (`model`, optionally
+ * `reasoningEffort`) and keeps them equal to the role's first currently
  * servable member. Features that accept an explicit effort receive the role
  * member's `reasoningEffort` too. Turning a binding off clears the fields,
- * restoring the feature's own default: follow the session. When the unified
- * fast role is configured, an explicit off target follows it.
+ * restoring the feature's own default. When the unified fast role is
+ * configured, an explicit off target follows it.
  *
  * Rows can live at the profile root or nested inside an editable preset row;
  * both are rewritten through the configuration editor so validation and
@@ -22,15 +22,21 @@ import type { CapabilityDirectory } from './capabilities.ts';
 import type { BindingTarget, RoleConfigSettings, RouteMember } from './settings.ts';
 /** Keys of the built-in bindings whose rows this plugin writes. */
 export type BindableFeatureKey = 'compact' | 'sessionTitle' | 'timeline' | 'autoReview';
+/** How a bindable row stores its selected route. */
+export type BindableConfigShape = 'provider-model' | 'auxiliary-slot';
 /** One bindable feature: the rows it may live on and the fields it writes. */
 export interface BindableFeature {
     /** Settings key of this binding. */
     readonly key: BindableFeatureKey;
-    /** Module names that own the configuration pair. */
+    /** Module names that own the configuration row. */
     readonly modules: readonly string[];
-    /** The provider/model field names, in that order. */
-    readonly fields: readonly [string, string];
-    /** Optional reasoning-effort field written alongside the pair when supported. */
+    /** Exact row id when one module hosts several independent preferences. */
+    readonly rowId?: string;
+    /** Storage shape; omitted means separate provider and model fields. */
+    readonly configShape?: BindableConfigShape;
+    /** Provider/model field names for the provider-model shape, in that order. */
+    readonly fields?: readonly [string, string];
+    /** Optional reasoning-effort field written alongside the route when supported. */
     readonly effortField?: string;
     /** One sentence for diagnostics. */
     readonly label: string;

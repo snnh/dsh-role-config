@@ -213,21 +213,26 @@ describe('role-config function bindings', () => {
     })
   })
 
-  it('binds Timeline and Auto Review rows including the resolved reasoning effort, then clears them', async () => {
+  it('binds auxiliary slot rows including the resolved reasoning effort, then clears them', async () => {
     const ctx = new Context()
+    const titleEntry = {
+      options: { id: 'auxiliary-model-session-title', name: '@deepseek-ai/dsh-auxiliary-model/slot', config: {} },
+      fiber: {},
+    }
     const timelineEntry = {
-      options: { id: 'timeline', name: '@deepseek-ai/dsh-timeline', config: {} },
+      options: { id: 'auxiliary-model-timeline-report', name: '@deepseek-ai/dsh-auxiliary-model/slot', config: {} },
       fiber: {},
     }
     const autoReviewEntry = {
-      options: { id: 'auto-review', name: '@deepseek-ai/dsh-experimental-auto-review', config: {} },
+      options: { id: 'auxiliary-model-auto-review', name: '@deepseek-ai/dsh-auxiliary-model/slot', config: {} },
       fiber: {},
     }
     const configs = new Map<unknown, Record<string, unknown>>([
+      [titleEntry, {}],
       [timelineEntry, {}],
       [autoReviewEntry, {}],
     ])
-    ctx.provide('loader', { entries: () => [timelineEntry, autoReviewEntry] } as never)
+    ctx.provide('loader', { entries: () => [titleEntry, timelineEntry, autoReviewEntry] } as never)
     ctx.provide('configEditor', {
       edit: (entry: never, change: (current: Record<string, unknown>) => Record<string, unknown>) => {
         const next = change(configs.get(entry) ?? {})
@@ -238,7 +243,7 @@ describe('role-config function bindings', () => {
     } as never)
     const bindings = {
       compact: { kind: 'off' as const },
-      sessionTitle: { kind: 'off' as const },
+      sessionTitle: { kind: 'role' as const, role: 'fast' },
       delegateDefault: { kind: 'off' as const },
       fast: { kind: 'off' as const },
       timeline: { kind: 'role' as const, role: 'fast' },
@@ -250,24 +255,62 @@ describe('role-config function bindings', () => {
       bindings,
     })
     await applyBindings({ ctx, settings, capabilities: new CapabilityDirectory(undefined), warn: () => undefined })
-    expect(configs.get(timelineEntry)).toEqual({
-      reportProvider: 'a',
-      reportModel: 'm',
-      reportReasoningEffort: 'high',
-    })
-    expect(configs.get(autoReviewEntry)).toEqual({
-      provider: 'a',
-      model: 'm',
-      reasoningEffort: 'high',
-    })
+    const slotConfig = { model: { provider: 'a', model: 'm' }, reasoningEffort: 'high' }
+    expect(configs.get(titleEntry)).toEqual(slotConfig)
+    expect(configs.get(timelineEntry)).toEqual(slotConfig)
+    expect(configs.get(autoReviewEntry)).toEqual(slotConfig)
     await applyBindings({
       ctx,
-      settings: plainSettings({ roles: [], bindings: { ...bindings, timeline: { kind: 'off' }, autoReview: { kind: 'off' } } }),
+      settings: plainSettings({
+        roles: [],
+        bindings: {
+          ...bindings,
+          sessionTitle: { kind: 'off' },
+          timeline: { kind: 'off' },
+          autoReview: { kind: 'off' },
+        },
+      }),
       capabilities: new CapabilityDirectory(undefined),
       warn: () => undefined,
     })
+    expect(configs.get(titleEntry)).toEqual({})
     expect(configs.get(timelineEntry)).toEqual({})
     expect(configs.get(autoReviewEntry)).toEqual({})
+  })
+
+  it('matches auxiliary preference rows by exact row id', async () => {
+    const ctx = new Context()
+    const entries = [
+      { options: { id: 'auxiliary-model-session-title', name: '@deepseek-ai/dsh-auxiliary-model/slot', config: {} }, fiber: {} },
+      { options: { id: 'auxiliary-model-timeline-report', name: '@deepseek-ai/dsh-auxiliary-model/slot', config: {} }, fiber: {} },
+      { options: { id: 'auxiliary-model-auto-review', name: '@deepseek-ai/dsh-auxiliary-model/slot', config: {} }, fiber: {} },
+    ]
+    const configs = new Map<unknown, Record<string, unknown>>(entries.map(entry => [entry, {}]))
+    ctx.provide('loader', { entries: () => entries } as never)
+    ctx.provide('configEditor', {
+      edit: (entry: never, change: (current: Record<string, unknown>) => Record<string, unknown>) => {
+        const next = change(configs.get(entry) ?? {})
+        configs.set(entry, next)
+        ;(entry as { options: { config: unknown } }).options.config = next
+        return Promise.resolve()
+      },
+    } as never)
+    const settings = plainSettings({
+      pool: [{ provider: 'a', model: 'm', description: 'model', reasoningEffort: 'high' }],
+      roles: [{ id: 'cheap', label: 'Cheap', chain: [{ provider: 'a', model: 'm' }] }],
+      bindings: {
+        compact: { kind: 'off' },
+        sessionTitle: { kind: 'role', role: 'cheap' },
+        delegateDefault: { kind: 'off' },
+        fast: { kind: 'off' },
+        timeline: { kind: 'off' },
+        autoReview: { kind: 'off' },
+      },
+    })
+    await applyBindings({ ctx, settings, capabilities: new CapabilityDirectory(undefined), warn: () => undefined })
+    expect(configs.get(entries[0])).toEqual({ model: { provider: 'a', model: 'm' }, reasoningEffort: 'high' })
+    expect(configs.get(entries[1])).toEqual({})
+    expect(configs.get(entries[2])).toEqual({})
   })
 
   it('does not ask the editor to rewrite a row whose binding fields already match', async () => {
@@ -275,9 +318,9 @@ describe('role-config function bindings', () => {
     let edits = 0
     const timelineEntry = {
       options: {
-        id: 'timeline',
-        name: '@deepseek-ai/dsh-timeline',
-        config: { reportProvider: 'a', reportModel: 'm', reportReasoningEffort: 'high' },
+        id: 'auxiliary-model-timeline-report',
+        name: '@deepseek-ai/dsh-auxiliary-model/slot',
+        config: { model: { provider: 'a', model: 'm' }, reasoningEffort: 'high' },
       },
       fiber: {},
     }

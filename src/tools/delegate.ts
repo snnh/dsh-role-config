@@ -19,7 +19,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 import { ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import { scopeOf } from '@deepseek-ai/dsh-scope'
-import { parentAgentOptionsForDelegation } from '@deepseek-ai/dsh-subagent'
+import type {} from '@deepseek-ai/dsh-subagent'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { FailoverRegistry } from '../failover.ts'
 import type { DelegationPlanner } from '../plan.ts'
@@ -147,14 +147,12 @@ export function registerDelegateTool(ctx: Context, deps: DelegateDeps): () => vo
         exec.signal,
       )
       if (plan.route !== undefined) await preflightRoute(ctx, plan.route, exec.signal)
-      // The parent's effort belongs to the parent's model; a route the
-      // operator's rules chose keeps the child model's own default unless the
-      // route names an explicit effort.
-      const { reasoningEffort: _parentEffort, ...parentOptions } = parentAgentOptionsForDelegation(parent)
+      // The runtime inherits the parent's current route, effort, and output
+      // limit around these overrides; a route chosen here keeps the child
+      // model's own default unless the route names an explicit effort.
       const childOptions = plan.route === undefined
         ? undefined
         : {
-          ...parentOptions,
           provider: plan.route.provider,
           model: plan.route.model,
           ...plan.route.reasoningEffort === undefined || plan.route.reasoningEffort.length === 0

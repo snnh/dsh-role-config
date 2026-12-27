@@ -2,7 +2,7 @@ import { format } from 'node:util'
 import { describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import type { LlmFailure, UserMessage } from '@deepseek-ai/dsh-llm'
+import { LlmAttemptId, type LlmFailure, type UserMessage } from '@deepseek-ai/dsh-llm'
 import { FailoverRegistry, installFailover, isFallbackFailure } from '../src/failover.ts'
 import type { PendingRetry } from '../src/failover.ts'
 import type { RouteMember } from '../src/settings.ts'
@@ -178,18 +178,22 @@ function topLevelAgent(over: {
   return { agent, selected, followups }
 }
 
-/** Trigger the request-error waterfall for one agent. */
+/** Trigger the request-finish waterfall for one agent's failed attempt. */
 async function requestError(ctx: Context, agent: Agent, code = 'RATE_LIMIT', downstream = async () => undefined as { kind: 'retry' } | undefined): Promise<unknown> {
+  const now = Date.now()
   return ctx.waterfall(
-    'agent/request-error',
+    'agent/request-finish',
     {
       agent,
       turn: 1,
       step: 1,
-      provider: 'a',
-      failure: failure(code),
+      attemptId: LlmAttemptId('attempt-1'),
+      config: { provider: 'a', model: 'one' } as never,
+      reason: { kind: 'error', failure: failure(code) },
       retryPolicy: undefined,
       signal: new AbortController().signal,
+      startTime: now,
+      endTime: now,
     },
     downstream,
   )

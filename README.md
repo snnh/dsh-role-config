@@ -13,7 +13,7 @@ A dsh bundle for DeepSeek Harness 0.4 (developed and tested against 0.4.0-rc.1) 
 - **Role presets.** The model delegates with a configured role id and the operator's rules choose the model. Each role carries an `id`, a `label`, an optional `description` the model reads, a priority `chain`, and ordered `rules`. The model never learns which member served it.
 - **Model pool.** Models the model may name directly with `provider` + `model`, each with the operator's `description` and optional `label`, `capabilities`, and `reasoningEffort`. A direct route must be a pool entry.
 - **Routing.** For each role, condition rules run in order, then an optional router model, then the chain head. Rules test prompt substrings, a regular expression, required input modalities, a minimum context window, and user-declared capability tags.
-- **Fallback.** On a top-level session, recoverable provider failures that outlast provider retries advance along the configured fallback role chain through a continuation turn. Delegated children are not retried automatically in 0.3.0; see [Fallback behavior](#fallback-behavior).
+- **Fallback.** On a top-level session, recoverable provider failures that outlast provider retries advance along the configured fallback role chain through a continuation turn. Delegated children are not retried automatically in 0.4.0; see [Fallback behavior](#fallback-behavior).
 - **Unified fast role and function bindings.** `bindings.fast`, or a role literally named `fast`, is a unified fast role that context compaction, session titles, Timeline reports, and Auto Review follow when their own binding is off, and that other plugins can resolve through the Host service `ctx.modelRoles`. `delegateDefault` gives a role to delegations that name neither a role nor a route.
 - **Current delegation protocol.** With `exposure.delegateTool` on, the plugin registers its routed delegation tool in every agent's own scope under `delegate.toolName` (default `subagent`), shadowing an official tool of that name in an outer preset scope, with no `modelSelectionSettings` prerequisite. The tool returns the child's name immediately, the parent receives the completion notice, and Agent Team members are normal subagents that accept a role or model the same way.
 
@@ -191,7 +191,7 @@ DSH fixes `provider`, `model`, and reasoning effort when a step is prepared and 
 
 ### Known limitation: delegated children
 
-DSH settles a failed child activation immediately, and no public seam can switch models inside the failed step. Child fallback/retry is therefore not automatic in 0.3.0: role-config records a child's planned chain for diagnostics only (it logs the route that would come next), and the child's failure stands. Direct pool fallback chains are planned and tracked the same way for the routes the tool supports, but automatic continuation is implemented only for top-level sessions.
+DSH settles a failed child activation immediately, and no public seam can switch models inside the failed step. Child fallback/retry is therefore not automatic in 0.4.0: role-config records a child's planned chain for diagnostics only (it logs the route that would come next), and the child's failure stands. Direct pool fallback chains are planned and tracked the same way for the routes the tool supports, but automatic continuation is implemented only for top-level sessions.
 
 ## Fast role service
 
